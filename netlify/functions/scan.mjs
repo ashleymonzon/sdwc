@@ -1,16 +1,13 @@
-import { db, json, isEmail, todaysEvent, fmtStamp } from '../../lib/core.mjs';
+import { one, json, isEmail, todaysEvent, fmtStamp } from '../../lib/core.mjs';
 import { computeResults } from '../../lib/scoring.mjs';
 import { sendEmail, teamEmails } from '../../lib/email.mjs';
 import { teamScanEmail, participantScanEmail, inviterLabel, allAnswersRows } from '../../lib/scan-email.mjs';
 
 export default async (req) => {
-  const sb = db();
-  const url = new URL(req.url);
-
-  // Report data for /report?t=...
   if (req.method === 'GET') {
-    const t = url.searchParams.get('t');
-    const { data: s } = await sb.from('scans').select('*').eq('token', t).eq('kind', 'scan').maybeSingle();
+    const t = new URL(req.url).searchParams.get('t');
+    if (!/^[0-9a-f-]{36}$/i.test(String(t || ''))) return json({ error: 'not_found' }, 404);
+    const s = await one(`SELECT * FROM scans WHERE token = $1 AND kind = 'scan'`, [t]);
     if (!s) return json({ error: 'not_found' }, 404);
     return json({
       name: s.full_name, phone: s.phone, email: s.email, contact_pref: s.contact_pref,
@@ -30,15 +27,15 @@ export default async (req) => {
   if (+a.age < 13 || +a.age > 110) return json({ error: 'Please double-check your age.' }, 400);
 
   const results = computeResults(a);
-  const ev = await todaysEvent(sb);
-  const { data: s, error } = await sb.from('scans').insert({
-    event_id: ev?.id || null, kind: 'scan', full_name: c.full_name.trim(), email: c.email.trim().toLowerCase(),
-    phone: c.phone || null, invited_by: c.invited_by, invited_other: c.invited_other || null,
-    contact_pref: c.contact_pref || null, consent: !!c.consent, answers: a, results,
-  }).select().single();
-  if (error) return json({ error: error.message }, 500);
+  const ev = await todaysEvent();
+  const s = await one(
+    `INSERT INTO scans (event_id, kind, full_name, email, phone, invited_by, invited_other, contact_pref, consent, answers, results)
+     VALUES ($1, 'scan', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+    [ev?.id || null, c.full_name.trim(), c.email.trim().toLowerCase(), c.phone || null, c.invited_by,
+      c.invited_other || null, c.contact_pref || null, !!c.consent, JSON.stringify(a), JSON.stringify(results)]
+  );
 
-  try { await sendEmail({ to: teamEmails(), ...teamScanEmail(s) }); } catch (e) { console.error(e); }
+  try { await sendEmail({ to: await teamEmails(), ...teamScanEmail(s) }); } catch (e) { console.error(e); }
   try { await sendEmail({ to: s.email, ...participantScanEmail(s) }); } catch (e) { console.error(e); }
   return json({ ok: true, token: s.token });
 };

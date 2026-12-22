@@ -1,49 +1,44 @@
-import { db, json, isEmail } from '../../lib/core.mjs';
+import { q, one, json, isEmail } from '../../lib/core.mjs';
 import { sendEmail, rsvpConfirmation, longDate } from '../../lib/email.mjs';
 import { addSubscriber } from './subscribe.mjs';
 
-export default async (req) => {
-  const sb = db();
-  const url = new URL(req.url);
+const isUuid = (s) => /^[0-9a-f-]{36}$/i.test(String(s || ''));
 
-  // Look up an RSVP from the email link
+export default async (req) => {
   if (req.method === 'GET') {
-    const t = url.searchParams.get('id');
-    if (!t) return json({ error: 'missing' }, 400);
-    const { data: r } = await sb.from('rsvps').select('token,name,status,event_id').eq('token', t).maybeSingle();
+    const t = new URL(req.url).searchParams.get('id');
+    if (!isUuid(t)) return json({ error: 'missing' }, 400);
+    const r = await one(
+      `SELECT r.name, r.status, e.title, e.starts_at, e.location FROM rsvps r JOIN events e ON e.id = r.event_id WHERE r.token = $1`, [t]);
     if (!r) return json({ error: 'not_found' }, 404);
-    const { data: ev } = await sb.from('events').select('title,starts_at,location').eq('id', r.event_id).single();
-    return json({ rsvp: { name: r.name, status: r.status }, event: { ...ev, when: longDate(ev.starts_at) } });
+    return json({ rsvp: { name: r.name, status: r.status }, event: { title: r.title, location: r.location, when: longDate(r.starts_at) } });
   }
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const body = await req.json();
 
   if (body.action === 'cancel') {
-    const { error } = await sb.from('rsvps').update({ status: 'cancelled' }).eq('token', body.id);
-    return error ? json({ error: error.message }, 500) : json({ ok: true });
+    if (!isUuid(body.id)) return json({ error: 'missing' }, 400);
+    await q(`UPDATE rsvps SET status = 'cancelled' WHERE token = $1`, [body.id]);
+    return json({ ok: true });
   }
 
   const { event_id, name, email, phone, wants_reminders, subscribe } = body;
   if (!name?.trim() || !isEmail(email)) return json({ error: 'Please enter your name and a valid email.' }, 400);
-  const { data: ev } = await sb.from('events').select('*').eq('id', event_id).eq('status', 'published').maybeSingle();
+  if (!isUuid(event_id)) return json({ error: 'This event is no longer available.' }, 404);
+  const ev = await one(`SELECT * FROM events WHERE id = $1 AND status = 'published'`, [event_id]);
   if (!ev) return json({ error: 'This event is no longer available.' }, 404);
 
   const clean = String(email).trim().toLowerCase();
-  // One RSVP per email per event: re-RSVPing reactivates the existing one
-  const { data: existing } = await sb.from('rsvps').select('*').eq('event_id', ev.id).eq('email', clean).maybeSingle();
-  let rsvp;
-  if (existing) {
-    ({ data: rsvp } = await sb.from('rsvps').update({ name: name.trim(), phone: phone || null, wants_reminders: !!wants_reminders, status: 'going' })
-      .eq('id', existing.id).select().single());
-  } else {
-    ({ data: rsvp } = await sb.from('rsvps').insert({ event_id: ev.id, name: name.trim(), email: clean, phone: phone || null, wants_reminders: !!wants_reminders })
-      .select().single());
-  }
-  if (subscribe) await addSubscriber(sb, name.trim().split(' ')[0], clean, 'rsvp');
+  // One RSVP per email per event: RSVPing again reactivates the existing one
+  const rsvp = await one(
+    `INSERT INTO rsvps (event_id, name, email, phone, wants_reminders) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (event_id, email) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone,
+       wants_reminders = EXCLUDED.wants_reminders, status = 'going'
+     RETURNING *`,
+    [ev.id, name.trim(), clean, phone || null, !!wants_reminders]
+  );
+  if (subscribe) await addSubscriber(name.trim().split(' ')[0], clean, 'rsvp');
 
-  try {
-    const m = rsvpConfirmation(ev, rsvp);
-    await sendEmail({ to: clean, ...m });
-  } catch (e) { console.error(e); }
+  try { await sendEmail({ to: clean, ...rsvpConfirmation(ev, rsvp) }); } catch (e) { console.error(e); }
   return json({ ok: true });
 };

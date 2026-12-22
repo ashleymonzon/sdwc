@@ -49,76 +49,81 @@
 <body>
 <div id="root"></div>
 <script type="module">
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const cfg = await (await fetch('/api/config')).json();
-if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
-  document.getElementById('root').innerHTML = `<div class="login"><div class="card"><h1 style="font-size:26px;margin-bottom:10px">Setup not finished</h1>
-    <p style="color:var(--muted);line-height:1.6">The site can't reach the database yet. Supabase settings found: ${(cfg.found || []).join(', ') || 'none'}.</p></div></div>`;
-  throw new Error('Supabase not configured');
-}
-const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
-let session = (await sb.auth.getSession()).data.session;
+const store = { get: () => { try { return localStorage.getItem('sdwc_admin'); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem('sdwc_admin', v) : localStorage.removeItem('sdwc_admin'); } catch {} } };
+let token = store.get();
 let tab = 'events', editing = null, scanFilter = 'All', scanEventId = null;
 
-async function api(action, body = {}) {
-  const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action, ...body }) });
-  const d = await r.json();
-  if (r.status === 401) { await sb.auth.signOut(); session = null; renderLogin('That account is not an admin.'); throw new Error('unauthorized'); }
+async function auth(action, body = {}) {
+  const r = await fetch('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action, ...body }) });
+  const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Something went wrong');
   return d;
 }
-
-sb.auth.onAuthStateChange((event, s) => {
-  session = s;
-  if (event === 'PASSWORD_RECOVERY') renderNewPassword();
-});
+async function api(action, body = {}) {
+  const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ action, ...body }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { token = null; store.set(null); renderLogin('Please sign in again.'); throw new Error('unauthorized'); }
+  if (!r.ok) throw new Error(d.error || 'Something went wrong');
+  return d;
+}
+const signedIn = (t) => { token = t; store.set(t); history.replaceState(null, '', '/admin/'); renderApp(); };
 
 // ---------- Auth screens ----------
+function shell(inner) { $('#root').innerHTML = `<div class="login"><p style="margin-bottom:20px"><a href="/">← Back to site</a></p><div class="card">${inner}</div></div>`; }
+function renderSetup(msg = '') {
+  shell(`<h1 style="font-size:28px;margin-bottom:6px">Create your admin login</h1><p style="color:var(--muted);margin:0 0 22px;line-height:1.5">This only happens once. Choose the email and password you'll use to manage the site.</p>
+    ${msg ? `<div class="alert">${esc(msg)}</div>` : ''}
+    <form id="sf"><div class="fld"><label>Email</label><input name="email" type="email" value="sandiegowellnesscollective@gmail.com" required autocomplete="username"></div>
+    <div class="fld"><label>Password</label><input name="password" type="password" minlength="8" placeholder="At least 8 characters" required autocomplete="new-password"></div>
+    <button class="btn plain block">Create login</button></form>`);
+  $('#sf').onsubmit = async (e) => {
+    e.preventDefault();
+    try { signedIn((await auth('setup', { email: e.target.email.value, password: e.target.password.value })).token); }
+    catch (err) { renderSetup(err.message); }
+  };
+}
 function renderLogin(msg = '') {
-  $('#root').innerHTML = `<div class="login"><p style="margin-bottom:20px"><a href="/">← Back to site</a></p><div class="card">
-    <h1 style="font-size:28px;margin-bottom:6px">Admin Login</h1><p class="sub" style="color:var(--muted);margin:0 0 22px">Sign in to manage events and community.</p>
+  shell(`<h1 style="font-size:28px;margin-bottom:6px">Admin Login</h1><p style="color:var(--muted);margin:0 0 22px">Sign in to manage events and community.</p>
     ${msg ? `<div class="alert">${esc(msg)}</div>` : ''}
     <form id="lf"><div class="fld"><label>Email</label><input name="email" type="email" placeholder="you@email.com" required autocomplete="username"></div>
     <div class="fld"><label>Password</label><input name="password" type="password" placeholder="••••••••" required autocomplete="current-password"></div>
     <button class="btn plain block">Sign In</button></form>
-    <p style="text-align:center;margin-top:16px"><button class="linkbtn" id="forgot">Forgot password?</button></p></div></div>`;
+    <p style="text-align:center;margin-top:16px"><button class="linkbtn" id="forgot">Forgot password?</button></p>`);
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
-    const { data, error } = await sb.auth.signInWithPassword({ email: e.target.email.value, password: e.target.password.value });
-    if (error) return renderLogin(error.message);
-    session = data.session; renderApp();
+    try { signedIn((await auth('login', { email: e.target.email.value, password: e.target.password.value })).token); }
+    catch (err) { renderLogin(err.message); }
   };
   $('#forgot').onclick = async () => {
     const email = $('#lf').email.value;
     if (!email) return renderLogin('Type your email above first, then click Forgot password.');
-    await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/admin/' });
-    renderLogin('If that email is an admin, a reset link is on its way.');
+    try { await auth('forgot', { email }); renderLogin('If that email is an admin, a reset link is on its way.'); }
+    catch (err) { renderLogin(err.message); }
   };
 }
-function renderNewPassword() {
-  $('#root').innerHTML = `<div class="login"><div class="card"><h1 style="font-size:26px;margin-bottom:16px">Set a new password</h1>
+function renderReset(resetToken, msg = '') {
+  shell(`<h1 style="font-size:26px;margin-bottom:16px">Set a new password</h1>${msg ? `<div class="alert">${esc(msg)}</div>` : ''}
     <form id="np"><div class="fld"><label>New password</label><input name="p" type="password" minlength="8" required autocomplete="new-password"></div>
-    <button class="btn plain block">Save password</button></form></div></div>`;
+    <button class="btn plain block">Save password</button></form>`);
   $('#np').onsubmit = async (e) => {
     e.preventDefault();
-    const { error } = await sb.auth.updateUser({ password: e.target.p.value });
-    if (error) return alert(error.message);
-    renderApp();
+    try { signedIn((await auth('reset', { token: resetToken, password: e.target.p.value })).token); }
+    catch (err) { renderReset(resetToken, err.message); }
   };
 }
 
 // ---------- App shell ----------
-const TABS = [['events', 'Events'], ['new', 'New Event'], ['subs', 'Subscribers'], ['announce', 'Send Announcement'], ['scans', 'Scan Entries']];
+const TABS = [['events', 'Events'], ['new', 'New Event'], ['subs', 'Subscribers'], ['announce', 'Send Announcement'], ['scans', 'Scan Entries'], ['settings', 'Settings']];
 function renderApp() {
   $('#root').innerHTML = `<div class="top"><div><span class="brand">SD Wellness</span><span class="badge">ADMIN</span></div>
     <div><a href="/">⌂ Site</a><button id="out">⇥ Logout</button></div></div>
     <div class="shell"><nav class="side">${TABS.map(([k, l]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav>
     <main class="main" id="main"></main></div>`;
   document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { tab = b.dataset.t; if (tab === 'new') editing = null; renderApp(); });
-  $('#out').onclick = async () => { await sb.auth.signOut(); session = null; renderLogin(); };
-  ({ events: viewEvents, new: viewForm, subs: viewSubs, announce: viewAnnounce, scans: viewScans })[tab]().catch((e) => { if (e.message !== 'unauthorized') $('#main').innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
+  $('#out').onclick = async () => { try { await auth('logout'); } catch {} token = null; store.set(null); renderLogin(); };
+  ({ events: viewEvents, new: viewForm, subs: viewSubs, announce: viewAnnounce, scans: viewScans, settings: viewSettings })[tab]().catch((e) => { if (e.message !== 'unauthorized') $('#main').innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
 }
 
 // ---------- Events ----------
@@ -284,8 +289,40 @@ async function viewScans() {
     ...d.entries.map((e) => [e.name, e.kind, e.email, e.phone, e.inviterLabel, e.contact_pref, e.consent ? 'Yes' : 'No', e.healthScore ?? '', e.metabolicAge ?? '', e.readiness ?? '', e.submitted])]);
 }
 
-if (location.hash.includes('type=recovery')) renderNewPassword();
-else if (session) renderApp(); else renderLogin();
+// ---------- Settings ----------
+async function viewSettings() {
+  const st = await api('getSettings');
+  $('#main').innerHTML = `<h1>Settings</h1><p class="sub">Email sending, who gets scan alerts, and your password.</p>
+    <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Email sending</h3>
+      <p class="small-print" style="margin:0 0 14px">${st.emailReady ? '✅ Email is set up. RSVP confirmations, reminders, and scan reports will send.' : '⚠️ Not set up yet. Paste your Resend key below so the site can send emails.'}</p>
+      <div class="fld"><label>Resend key ${st.emailReady ? '<span class="small-print">(saved — paste a new one only to replace it)</span>' : ''}</label><input id="rk" type="password" placeholder="re_..." autocomplete="off"></div>
+      <button class="btn plain" id="saverk">Save key</button></div>
+    <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Scan alerts go to</h3>
+      <p class="small-print" style="margin:0 0 14px">Everyone here gets the "New scan" email. Separate emails with commas.</p>
+      <div class="fld"><textarea id="te" rows="2">${esc(st.teamEmails)}</textarea></div>
+      <button class="btn plain" id="savete">Save</button></div>
+    <div class="card" style="max-width:none"><h3 style="font-size:20px;margin-bottom:14px">Change password</h3>
+      <div class="fld"><input id="npw" type="password" minlength="8" placeholder="New password (8+ characters)" autocomplete="new-password"></div>
+      <button class="btn plain" id="savepw">Update password</button></div>
+    <p class="note" id="snote"></p>`;
+  const done = (m, err) => { $('#snote').className = err ? 'note err' : 'note'; $('#snote').textContent = m; };
+  $('#saverk').onclick = async () => { try { await api('saveSettings', { resendKey: $('#rk').value }); viewSettings(); } catch (e) { done(e.message, true); } };
+  $('#savete').onclick = async () => { try { await api('saveSettings', { teamEmails: $('#te').value }); done('Saved.'); } catch (e) { done(e.message, true); } };
+  $('#savepw').onclick = async () => { try { await auth('changePassword', { password: $('#npw').value }); $('#npw').value = ''; done('Password updated.'); } catch (e) { done(e.message, true); } };
+}
+
+const resetToken = new URLSearchParams(location.search).get('reset');
+if (resetToken) renderReset(resetToken);
+else {
+  try {
+    const st = await auth('status');
+    if (!st.hasAdmin) renderSetup();
+    else if (st.signedIn) renderApp();
+    else renderLogin();
+  } catch (e) {
+    $('#root').innerHTML = `<div class="login"><div class="card"><h1 style="font-size:26px;margin-bottom:10px">Setup not finished</h1><p style="color:var(--muted);line-height:1.6">The site can't reach its database yet. (${esc(e.message)})</p></div></div>`;
+  }
+}
 </script>
 </body>
 </html>

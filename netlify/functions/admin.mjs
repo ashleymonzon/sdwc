@@ -1,85 +1,67 @@
-import { db, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
-import { sendBatch } from '../../lib/email.mjs';
+import { getStore } from '@netlify/blobs';
+import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
+import { adminFromRequest } from '../../lib/auth.mjs';
+import { sendBatch, teamEmails, resendKey } from '../../lib/email.mjs';
+import { setSetting } from '../../lib/settings.mjs';
 import { inviterLabel } from '../../lib/scan-email.mjs';
 
-const admins = () => (process.env.ADMIN_EMAILS || 'sandiegowellnesscollective@gmail.com').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-
-async function requireAdmin(sb, req) {
-  const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
-  if (!token) return null;
-  const { data } = await sb.auth.getUser(token);
-  const email = data?.user?.email?.toLowerCase();
-  return email && admins().includes(email) ? email : null;
-}
-
-const EVENT_FIELDS = ['title', 'description', 'location', 'image_url', 'cost', 'payment_url', 'email_address', 'email_notes', 'status'];
+const nul = (v) => (v === '' || v === undefined ? null : v);
 
 const actions = {
-  async listEvents(sb) {
-    const { data } = await sb.from('events').select('*').order('starts_at', { ascending: false });
-    const { data: counts } = await sb.from('rsvps').select('event_id').eq('status', 'going');
-    const byEvent = {};
-    (counts || []).forEach((r) => { byEvent[r.event_id] = (byEvent[r.event_id] || 0) + 1; });
-    return { events: (data || []).map((e) => ({ ...e, local: isoToPacificLocal(e.starts_at), when: fmtEventDate(e.starts_at), going: byEvent[e.id] || 0 })) };
+  async listEvents() {
+    const rows = await q(
+      `SELECT e.*, (SELECT count(*)::int FROM rsvps r WHERE r.event_id = e.id AND r.status = 'going') AS going
+       FROM events e ORDER BY starts_at DESC`);
+    return { events: rows.map((e) => ({ ...e, local: isoToPacificLocal(e.starts_at), when: fmtEventDate(e.starts_at) })) };
   },
 
-  async saveEvent(sb, b) {
-    const row = {};
-    EVENT_FIELDS.forEach((k) => { if (k in b) row[k] = b[k] === '' ? null : b[k]; });
-    if (!row.title || !row.location || !b.local) throw new Error('Title, date & time, and location are required.');
-    row.starts_at = pacificLocalToISO(b.local);
-    row.status = row.status || 'published';
-    const q = b.id ? sb.from('events').update(row).eq('id', b.id) : sb.from('events').insert(row);
-    const { data, error } = await q.select().single();
-    if (error) throw error;
-    return { event: data };
+  async saveEvent(b) {
+    if (!b.title || !b.location || !b.local) throw new Error('Title, date & time, and location are required.');
+    const vals = [b.title, nul(b.description), pacificLocalToISO(b.local), b.location, nul(b.image_url), nul(b.cost),
+      nul(b.payment_url), nul(b.email_address), nul(b.email_notes), b.status || 'published'];
+    const event = b.id
+      ? await one(`UPDATE events SET title=$1, description=$2, starts_at=$3, location=$4, image_url=$5, cost=$6, payment_url=$7,
+          email_address=$8, email_notes=$9, status=$10 WHERE id=$11 RETURNING *`, [...vals, b.id])
+      : await one(`INSERT INTO events (title, description, starts_at, location, image_url, cost, payment_url, email_address, email_notes, status)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, vals);
+    return { event };
   },
 
-  async deleteEvent(sb, b) {
-    await sb.from('events').delete().eq('id', b.id);
-    return { ok: true };
-  },
+  async deleteEvent(b) { await q(`DELETE FROM events WHERE id = $1`, [b.id]); return { ok: true }; },
 
-  async uploadImage(sb, b) {
+  async uploadImage(b) {
     const bytes = Buffer.from(b.base64, 'base64');
     if (bytes.length > 4.5e6) throw new Error('Image is too large.');
-    const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-    const { error } = await sb.storage.from('event-images').upload(path, bytes, { contentType: 'image/jpeg' });
-    if (error) throw error;
-    return { url: sb.storage.from('event-images').getPublicUrl(path).data.publicUrl };
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    await getStore('event-images').set(key, bytes);
+    return { url: `/api/image?k=${key}` };
   },
 
-  async eventRsvps(sb, b) {
-    const { data } = await sb.from('rsvps').select('name,email,phone,status,created_at').eq('event_id', b.id).order('created_at');
-    return { rsvps: data || [] };
+  async eventRsvps(b) {
+    return { rsvps: await q(`SELECT name, email, phone, status, created_at FROM rsvps WHERE event_id = $1 ORDER BY created_at`, [b.id]) };
   },
 
-  async listSubscribers(sb) {
-    const { data } = await sb.from('subscribers').select('id,first_name,email,source,created_at').order('created_at', { ascending: false });
-    return { subscribers: data || [] };
+  async listSubscribers() {
+    return { subscribers: await q(`SELECT id, first_name, email, source, created_at FROM subscribers ORDER BY created_at DESC`) };
   },
 
-  async deleteSubscriber(sb, b) {
-    await sb.from('subscribers').delete().eq('id', b.id);
-    return { ok: true };
+  async deleteSubscriber(b) { await q(`DELETE FROM subscribers WHERE id = $1`, [b.id]); return { ok: true }; },
+
+  async upcomingPublished() {
+    const rows = await q(`SELECT id, title, starts_at, location, cost FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at`);
+    return { events: rows.map((e) => ({ ...e, when: fmtEventDate(e.starts_at) })) };
   },
 
-  async upcomingPublished(sb) {
-    const { data } = await sb.from('events').select('id,title,starts_at,location,cost').eq('status', 'published')
-      .gte('starts_at', new Date().toISOString()).order('starts_at');
-    return { events: (data || []).map((e) => ({ ...e, when: fmtEventDate(e.starts_at) })) };
-  },
-
-  async sendAnnouncement(sb, b) {
-    const { events } = await actions.upcomingPublished(sb);
+  async sendAnnouncement(b) {
+    const { events } = await actions.upcomingPublished();
     if (!events.length) throw new Error('There are no upcoming published events to announce.');
-    const { data: subs } = await sb.from('subscribers').select('first_name,email,unsub_token');
+    const subs = await q(`SELECT first_name, email, unsub_token FROM subscribers`);
     const site = siteUrl();
     const list = events.map((e) => `<div style="border-top:1px solid #E8E2D6;padding:14px 0">
 <div style="font-family:Georgia,serif;font-size:19px">${esc(e.title)}</div>
 <div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.when)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div></div>`).join('');
     const intro = esc(b.intro || '').replace(/\n/g, '<br>');
-    const messages = (subs || []).map((s) => ({
+    await sendBatch(subs.map((s) => ({
       to: s.email,
       subject: b.subject || 'Upcoming gatherings — San Diego Wellness Collective',
       html: `<!doctype html><html><body style="margin:0;background:#fff;font-family:Helvetica,Arial,sans-serif;color:#2B2B2B">
@@ -90,71 +72,72 @@ const actions = {
 <p style="font-size:15px">See you soon!<br>San Diego Wellness Collective</p>
 <p style="font-size:12px;color:#888;text-align:center;margin-top:32px"><a href="${site}/api/subscribe?unsub=${s.unsub_token}" style="color:#888">Unsubscribe</a></p>
 </div></body></html>`,
-    }));
-    await sendBatch(messages);
-    return { sent: messages.length };
+    })));
+    return { sent: subs.length };
   },
 
   // ---- Scan entries & raffle ----
-  async scanEntries(sb, b) {
-    const ev = b.eventId
-      ? (await sb.from('events').select('*').eq('id', b.eventId).single()).data
-      : await todaysEvent(sb);
-    const { data: evs } = await sb.from('events').select('id,title,starts_at').order('starts_at', { ascending: false }).limit(50);
-    let q = sb.from('scans').select('*').order('created_at', { ascending: false });
-    q = b.all ? q : ev ? q.eq('event_id', ev.id) : q.is('event_id', null).eq('kind', '__none__');
-    const { data: rows } = await q;
-    const { data: draws } = ev ? await sb.from('raffle_draws').select('prize,created_at,scan_id').eq('event_id', ev.id).order('created_at', { ascending: false }) : { data: [] };
-    const entries = (rows || []).map((s) => ({
+  async scanEntries(b) {
+    const ev = b.eventId ? await one(`SELECT * FROM events WHERE id = $1`, [b.eventId]) : await todaysEvent();
+    const evs = await q(`SELECT id, title, starts_at FROM events ORDER BY starts_at DESC LIMIT 50`);
+    const rows = ev ? await q(`SELECT * FROM scans WHERE event_id = $1 ORDER BY created_at DESC`, [ev.id]) : [];
+    const draws = ev ? await q(`SELECT prize, created_at, scan_id FROM raffle_draws WHERE event_id = $1 ORDER BY created_at DESC`, [ev.id]) : [];
+    const entries = rows.map((s) => ({
       id: s.id, token: s.token, kind: s.kind, name: s.full_name, email: s.email, phone: s.phone,
-      inviter: s.invited_by || 'Other', inviterLabel: inviterLabel(s), contact_pref: s.contact_pref,
+      inviter: s.invited_by || (s.kind === 'checkin' ? '' : 'Other'), inviterLabel: inviterLabel(s), contact_pref: s.contact_pref,
       consent: s.consent, submitted: fmtStamp(s.created_at),
       healthScore: s.results?.healthScore, metabolicAge: s.results?.metabolicAge, readiness: s.answers?.readiness,
     }));
     const names = Object.fromEntries(entries.map((e) => [e.id, e.name]));
     return {
       event: ev ? { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at) } : null,
-      events: (evs || []).map((e) => ({ id: e.id, label: `${e.title} — ${fmtEventDate(e.starts_at)}` })),
+      events: evs.map((e) => ({ id: e.id, label: `${e.title} — ${fmtEventDate(e.starts_at)}` })),
       entries,
-      draws: (draws || []).map((d) => ({ prize: d.prize, winner: names[d.scan_id] || '—', when: fmtStamp(d.created_at) })),
+      draws: draws.map((d) => ({ prize: d.prize, winner: names[d.scan_id] || '—', when: fmtStamp(d.created_at) })),
     };
   },
 
-  async addCheckin(sb, b) {
+  async addCheckin(b) {
     if (!b.eventId) throw new Error('No event selected.');
     if (!b.name?.trim()) throw new Error('Enter a name.');
-    await sb.from('scans').insert({ event_id: b.eventId, kind: 'checkin', full_name: b.name.trim(), invited_by: b.inviter || null });
+    await q(`INSERT INTO scans (event_id, kind, full_name, invited_by) VALUES ($1, 'checkin', $2, $3)`, [b.eventId, b.name.trim(), b.inviter || null]);
     return { ok: true };
   },
 
-  async deleteScan(sb, b) {
-    await sb.from('scans').delete().eq('id', b.id);
-    return { ok: true };
-  },
+  async deleteScan(b) { await q(`DELETE FROM scans WHERE id = $1`, [b.id]); return { ok: true }; },
 
-  async drawWinner(sb, b) {
-    const { data: rows } = await sb.from('scans').select('id,full_name').eq('event_id', b.eventId);
-    if (!rows?.length) throw new Error('No entries yet.');
-    const { data: past } = await sb.from('raffle_draws').select('scan_id').eq('event_id', b.eventId);
-    const won = new Set((past || []).map((p) => p.scan_id));
-    const pool = rows.filter((r) => !won.has(r.id));
-    if (!pool.length) throw new Error('Everyone has already won!');
+  async drawWinner(b) {
+    const pool = await q(
+      `SELECT id, full_name FROM scans WHERE event_id = $1
+       AND id NOT IN (SELECT scan_id FROM raffle_draws WHERE event_id = $1 AND scan_id IS NOT NULL)`, [b.eventId]);
+    if (!pool.length) throw new Error('No entries left to draw from.');
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    await sb.from('raffle_draws').insert({ event_id: b.eventId, scan_id: pick.id, prize: b.prize || null });
+    await q(`INSERT INTO raffle_draws (event_id, scan_id, prize) VALUES ($1, $2, $3)`, [b.eventId, pick.id, b.prize || null]);
     return { winner: pick.full_name };
+  },
+
+  // ---- Settings ----
+  async getSettings() {
+    return { emailReady: !!(await resendKey()), teamEmails: (await teamEmails()).join(', ') };
+  },
+  async saveSettings(b) {
+    if (typeof b.resendKey === 'string' && b.resendKey.trim()) {
+      if (!b.resendKey.trim().startsWith('re_')) throw new Error('That doesn\u2019t look like a Resend key (they start with re_).');
+      await setSetting('resend_api_key', b.resendKey.trim());
+    }
+    if (typeof b.teamEmails === 'string') await setSetting('team_emails', b.teamEmails);
+    return actions.getSettings();
   },
 };
 
 export default async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-  const sb = db();
-  const who = await requireAdmin(sb, req);
-  if (!who) return json({ error: 'Not authorized' }, 401);
+  if (!(await adminFromRequest(req))) return json({ error: 'Not authorized' }, 401);
   const body = await req.json();
   const fn = actions[body.action];
   if (!fn) return json({ error: 'Unknown action' }, 400);
   try {
-    return json(await fn(sb, body));
+    return json(await fn(body));
   } catch (e) {
     return json({ error: e.message || String(e) }, 400);
   }
