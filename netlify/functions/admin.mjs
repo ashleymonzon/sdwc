@@ -110,18 +110,22 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
 
   // ---- Scan entries & raffle ----
   async scanEntries(b) {
-    const ev = b.eventId ? await one(`SELECT * FROM events WHERE id = $1`, [b.eventId]) : await todaysEvent();
+    const all = b.eventId === 'all';
+    const ev = all ? null : b.eventId ? await one(`SELECT * FROM events WHERE id = $1`, [b.eventId]) : await todaysEvent();
     const evs = await q(`SELECT id, title, starts_at FROM events ORDER BY starts_at DESC LIMIT 50`);
-    const rows = ev ? await q(`SELECT * FROM scans WHERE event_id = $1 ORDER BY created_at DESC`, [ev.id]) : [];
+    const rows = ev
+      ? await q(`SELECT s.*, NULL AS event_title FROM scans s WHERE event_id = $1 ORDER BY created_at DESC`, [ev.id])
+      : await q(`SELECT s.*, e.title AS event_title FROM scans s LEFT JOIN events e ON e.id = s.event_id ORDER BY s.created_at DESC LIMIT 500`);
     const draws = ev ? await q(`SELECT prize, created_at, scan_id FROM raffle_draws WHERE event_id = $1 ORDER BY created_at DESC`, [ev.id]) : [];
     const entries = rows.map((s) => ({
       id: s.id, token: s.token, kind: s.kind, name: s.full_name, email: s.email, phone: s.phone,
       inviter: s.invited_by || (s.kind === 'checkin' ? '' : 'Other'), inviterLabel: inviterLabel(s), contact_pref: s.contact_pref,
-      consent: s.consent, submitted: fmtStamp(s.created_at),
+      consent: s.consent, submitted: fmtStamp(s.created_at), eventTitle: s.event_title || null,
       healthScore: s.results?.healthScore, metabolicAge: s.results?.metabolicAge, readiness: s.answers?.readiness,
     }));
     const names = Object.fromEntries(entries.map((e) => [e.id, e.name]));
     return {
+      all: !ev,
       event: ev ? { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at) } : null,
       events: evs.map((e) => ({ id: e.id, label: `${e.title} — ${fmtEventDate(e.starts_at)}` })),
       entries,

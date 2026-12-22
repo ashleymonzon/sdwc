@@ -318,21 +318,21 @@ async function viewScans() {
   const count = (who) => d.entries.filter((e) => e.inviter === who).length;
   const scans = d.entries.filter((e) => e.kind === 'scan').length, checkins = d.entries.length - scans;
   $('#main').innerHTML = `<h1>Scan entries and raffle</h1><p class="sub">Admin only</p>
-    ${!ev && !scanEventId ? '<div class="alert">No event found for today.</div>' : ''}
-    <div class="fld"><label>Raffle entries for</label><select id="evpick"><option value="">Today's event</option>
+    ${!ev && !scanEventId ? '<p class="small-print" style="margin:-10px 0 14px">No event today, so you\'re seeing every scan. Pick an event to run its raffle.</p>' : ''}
+    <div class="fld"><label>Show</label><select id="evpick"><option value="">Today's event (or all scans if none)</option><option value="all" ${scanEventId === 'all' ? 'selected' : ''}>All scans</option>
       ${d.events.map((e) => `<option value="${e.id}" ${e.id === scanEventId ? 'selected' : ''}>${esc(e.label)}</option>`).join('')}</select></div>
     ${ev ? `<p style="font-family:var(--serif);font-size:18px;margin:0 0 4px">${esc(ev.title)}</p><p class="small-print">${esc(ev.when)}</p>` : ''}
-    <div class="stat-row"><div class="stat"><div class="k">Raffle entries</div><div class="v">${d.entries.length}</div><div class="small-print">${scans} scans · ${checkins} check-in</div></div>
+    ${d.all ? '' : `<div class="stat-row"><div class="stat"><div class="k">Raffle entries</div><div class="v">${d.entries.length}</div><div class="small-print">${scans} scans · ${checkins} check-in</div></div>
       <div class="stat"><div class="k">By inviter</div><div style="margin-top:8px;font-size:14px">Lindsey ${count('Lindsey')} · Jen ${count('Jen')} · Ashley ${count('Ashley')} · Other ${count('Other')}</div></div></div>
     <div class="fld"><input id="prize" placeholder="Prize (e.g. Metabolic scale)"></div>
     <button class="btn plain block" id="draw" ${ev && d.entries.length ? '' : 'disabled'}>🎁 Draw a winner</button>
     <div id="win"></div>
     ${d.draws.length ? `<p class="small-print" style="margin-top:10px">Past draws: ${d.draws.map((x) => `${esc(x.winner)}${x.prize ? ' (' + esc(x.prize) + ')' : ''}`).join(' · ')}</p>` : ''}
     <div style="display:flex;gap:10px;margin-top:22px"><input id="guest" placeholder="Name of guest skipping the scan"><button class="btn plain" id="addg" ${ev ? '' : 'disabled'}>Add</button></div>
-    <p class="small-print">Adds a raffle-only entry for guests who chose not to do the scan</p>
+    <p class="small-print">Adds a raffle-only entry for guests who chose not to do the scan</p>`}
     <div class="pills">${['All', 'Lindsey', 'Jen', 'Ashley', 'Other'].map((p) => `<button data-f="${p}" class="${scanFilter === p ? 'on' : ''}">${p}</button>`).join('')}</div>
     ${list.length ? `<table><tr><th>Name</th><th>Invited by</th><th>Contact</th><th>Score</th><th></th></tr>
-      ${list.map((e) => `<tr><td>${esc(e.name)}${e.kind === 'checkin' ? ' <span class="small-print">(check-in)</span>' : ''}<div class="small-print">${esc(e.submitted)}</div></td>
+      ${list.map((e) => `<tr><td>${esc(e.name)}${e.kind === 'checkin' ? ' <span class="small-print">(check-in)</span>' : ''}<div class="small-print">${esc(e.submitted)}${d.all ? ' · ' + esc(e.eventTitle || 'No event') : ''}</div></td>
         <td>${esc(e.inviterLabel)}</td><td>${esc(e.phone || '')}<div class="small-print">${esc(e.email || '')}${e.contact_pref ? ' · prefers ' + esc(e.contact_pref) : ''}</div></td>
         <td>${e.kind === 'scan' ? `${e.healthScore}/100 · <a href="/report?t=${e.token}&team=1" target="_blank">report</a>` : '—'}</td>
         <td><button class="x-btn" data-ds="${e.id}">Delete</button></td></tr>`).join('')}</table>`
@@ -340,11 +340,11 @@ async function viewScans() {
     <button class="btn ghost plain block" style="margin-top:18px" id="ecsv">⤓ Export CSV</button>`;
   $('#evpick').onchange = (x) => { scanEventId = x.target.value || null; viewScans(); };
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { scanFilter = b.dataset.f; viewScans(); });
-  $('#draw').onclick = async () => {
+  if ($('#draw')) $('#draw').onclick = async () => {
     try { const { winner } = await api('drawWinner', { eventId: ev.id, prize: $('#prize').value }); $('#win').innerHTML = `<div class="winner">🎉 Winner: <b>${esc(winner)}</b></div>`; }
     catch (e) { $('#win').innerHTML = `<div class="alert" style="margin-top:10px">${esc(e.message)}</div>`; }
   };
-  $('#addg').onclick = async () => { await api('addCheckin', { eventId: ev.id, name: $('#guest').value }); viewScans(); };
+  if ($('#addg')) $('#addg').onclick = async () => { await api('addCheckin', { eventId: ev.id, name: $('#guest').value }); viewScans(); };
   document.querySelectorAll('[data-ds]').forEach((b) => b.onclick = async () => { if (confirm('Delete this entry?')) { await api('deleteScan', { id: b.dataset.ds }); viewScans(); } });
   $('#ecsv').onclick = () => csv('scan-entries.csv', [['Name', 'Type', 'Email', 'Phone', 'Invited by', 'Prefers', 'Follow-up OK', 'Health score', 'Metabolic age', 'Readiness', 'Submitted'],
     ...d.entries.map((e) => [e.name, e.kind, e.email, e.phone, e.inviterLabel, e.contact_pref, e.consent ? 'Yes' : 'No', e.healthScore ?? '', e.metabolicAge ?? '', e.readiness ?? '', e.submitted])]);
