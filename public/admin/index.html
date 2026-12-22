@@ -53,6 +53,11 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cfg = await (await fetch('/api/config')).json();
+if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+  document.getElementById('root').innerHTML = `<div class="login"><div class="card"><h1 style="font-size:26px;margin-bottom:10px">Setup not finished</h1>
+    <p style="color:var(--muted);line-height:1.6">The site can't reach the database yet. Supabase settings found: ${(cfg.found || []).join(', ') || 'none'}.</p></div></div>`;
+  throw new Error('Supabase not configured');
+}
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 let session = (await sb.auth.getSession()).data.session;
 let tab = 'events', editing = null, scanFilter = 'All', scanEventId = null;
