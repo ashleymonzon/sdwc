@@ -2,7 +2,7 @@ import { db, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, todaysEve
 import { sendBatch } from '../../lib/email.mjs';
 import { inviterLabel } from '../../lib/scan-email.mjs';
 
-const admins = () => (process.env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const admins = () => (process.env.ADMIN_EMAILS || 'sandiegowellnesscollective@gmail.com').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 async function requireAdmin(sb, req) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
