@@ -1,7 +1,7 @@
 import { getStore } from '@netlify/blobs';
 import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
 import { adminFromRequest } from '../../lib/auth.mjs';
-import { sendBatch, teamEmails, resendKey } from '../../lib/email.mjs';
+import { sendBatch, resendKey, alertEmails, ALERT_KEYS } from '../../lib/email.mjs';
 import { setSetting } from '../../lib/settings.mjs';
 import { inviterLabel } from '../../lib/scan-email.mjs';
 import { computeResults } from '../../lib/scoring.mjs';
@@ -218,14 +218,20 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
 
   // ---- Settings ----
   async getSettings() {
-    return { emailReady: !!(await resendKey()), teamEmails: (await teamEmails()).join(', ') };
+    return { emailReady: !!(await resendKey()), alerts: await alertEmails() };
   },
   async saveSettings(b) {
     if (typeof b.resendKey === 'string' && b.resendKey.trim()) {
       if (!b.resendKey.trim().startsWith('re_')) throw new Error('That doesn\u2019t look like a Resend key (they start with re_).');
       await setSetting('resend_api_key', b.resendKey.trim());
     }
-    if (typeof b.teamEmails === 'string') await setSetting('team_emails', b.teamEmails);
+    if (b.alerts && typeof b.alerts === 'object') {
+      const vals = Object.fromEntries(Object.keys(ALERT_KEYS).map((who) => [who, String(b.alerts[who] ?? '').trim().toLowerCase()]));
+      const bad = Object.values(vals).find((v) => v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v));
+      if (bad) throw new Error(`"${bad}" isn\u2019t a valid email.`);
+      if (!vals.master) throw new Error('The master inbox can\u2019t be blank.');
+      for (const [who, key] of Object.entries(ALERT_KEYS)) await setSetting(key, vals[who]);
+    }
     return actions.getSettings();
   },
 };

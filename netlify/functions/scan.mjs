@@ -1,6 +1,6 @@
 import { one, json, isEmail, todaysEvent, fmtStamp } from '../../lib/core.mjs';
 import { computeResults } from '../../lib/scoring.mjs';
-import { sendEmail, teamEmails } from '../../lib/email.mjs';
+import { sendEmail, scanAlertRecipients } from '../../lib/email.mjs';
 import { teamScanEmail, participantScanEmail, inviterLabel, allAnswersRows } from '../../lib/scan-email.mjs';
 
 export default async (req) => {
@@ -35,7 +35,7 @@ export default async (req) => {
       c.invited_other || null, c.contact_pref || null, !!c.consent, JSON.stringify(a), JSON.stringify(results)]
   );
 
-  try { await sendEmail({ to: await teamEmails(), ...teamScanEmail(s) }); } catch (e) { console.error(e); }
+  try { await sendEmail({ to: await scanAlertRecipients(s.invited_by), ...teamScanEmail(s) }); } catch (e) { console.error(e); }
   try { await sendEmail({ to: s.email, ...participantScanEmail(s) }); } catch (e) { console.error(e); }
   return json({ ok: true, token: s.token });
 };

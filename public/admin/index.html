@@ -351,9 +351,14 @@ async function viewSettings() {
       <p class="small-print" style="margin:0 0 14px">${st.emailReady ? '✅ Email is set up. RSVP confirmations, reminders, and scan reports will send.' : '⚠️ Not set up yet. Paste your Resend key below so the site can send emails.'}</p>
       <div class="fld"><label>Resend key ${st.emailReady ? '<span class="small-print">(saved — paste a new one only to replace it)</span>' : ''}</label><input id="rk" type="password" placeholder="re_..." autocomplete="off"></div>
       <button class="btn plain" id="saverk">Save key</button></div>
-    <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Scan alerts go to</h3>
-      <p class="small-print" style="margin:0 0 14px">Everyone here gets the "New scan" email. Separate emails with commas.</p>
-      <div class="fld"><textarea id="te" rows="2">${esc(st.teamEmails)}</textarea></div>
+    <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Scan alerts</h3>
+      <p class="small-print" style="margin:0 0 14px">The master inbox gets every "New scan" email. Each host only gets the scans where someone picked them under "Who invited you?" ("Other" goes to Ashley).</p>
+      <div class="grid2">
+        <div class="fld"><label>Master inbox (all scans)</label><input id="al_master" type="email" value="${esc(st.alerts.master)}"></div>
+        <div class="fld"><label>Ashley (+ "Other")</label><input id="al_Ashley" type="email" value="${esc(st.alerts.Ashley)}" placeholder="Ashley's email"></div>
+        <div class="fld"><label>Lindsey</label><input id="al_Lindsey" type="email" value="${esc(st.alerts.Lindsey)}" placeholder="Lindsey's email"></div>
+        <div class="fld"><label>Jen</label><input id="al_Jen" type="email" value="${esc(st.alerts.Jen)}" placeholder="Jen's email"></div>
+      </div>
       <button class="btn plain" id="savete">Save</button></div>
     <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Import from Base44</h3>
       <p class="small-print" style="margin:0 0 14px">Select all your Base44 CSV exports at once (Event, RSVP, Subscriber, ScanSubmission). Safe to run twice — nothing gets duplicated.</p>
@@ -365,7 +370,10 @@ async function viewSettings() {
     <p class="note" id="snote"></p>`;
   const done = (m, err) => { $('#snote').className = err ? 'note err' : 'note'; $('#snote').textContent = m; };
   $('#saverk').onclick = async () => { try { await api('saveSettings', { resendKey: $('#rk').value }); viewSettings(); } catch (e) { done(e.message, true); } };
-  $('#savete').onclick = async () => { try { await api('saveSettings', { teamEmails: $('#te').value }); done('Saved.'); } catch (e) { done(e.message, true); } };
+  $('#savete').onclick = async () => {
+    const alerts = Object.fromEntries(['master', 'Ashley', 'Lindsey', 'Jen'].map((k) => [k, $('#al_' + k).value]));
+    try { await api('saveSettings', { alerts }); done('Scan alert emails saved.'); } catch (e) { done(e.message, true); }
+  };
   $('#doimp').onclick = async () => {
     const files = [...$('#imp').files]; const log = (m) => { $('#implog').innerHTML += esc(m) + '<br>'; };
     if (!files.length) return log('Choose your CSV files first.');
