@@ -15,6 +15,11 @@ async function loadEvents() {
     const r = await fetch('/api/events');
     const d = await r.json();
     EVENTS = d.events || []; PAST = d.past || [];
+    if (d.hero) {
+      let img = document.querySelector('.hero img.bg');
+      if (!img) { img = document.createElement('img'); img.className = 'bg'; img.alt = ''; document.querySelector('.hero').prepend(img); }
+      img.src = d.hero;
+    }
   } catch { EVENTS = []; }
   if (PAST.length) {
     $('#past').style.display = '';

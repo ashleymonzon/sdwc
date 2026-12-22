@@ -45,6 +45,8 @@
   .ib { background: none; border: 0; cursor: pointer; width: 34px; height: 34px; border-radius: 8px; color: #555; display: inline-flex; align-items: center; justify-content: center; }
   .ib:hover { background: #F0ECE4; } .ib.del { color: #B4412F; } .ib svg { width: 17px; height: 17px; }
   .muted-row td { color: #aaa; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--sage); color: #fff; padding: 12px 22px; border-radius: 999px; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.15); z-index: 99; }
+  .toast.err { background: #B4412F; }
   .x-btn { background: none; border: 0; color: #B4412F; cursor: pointer; font-size: 13px; }
   .login { max-width: 400px; margin: 70px auto; }
   @media (max-width: 760px) { .shell { grid-template-columns: 1fr; } .side { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
@@ -234,11 +236,11 @@ async function viewForm() {
   }
 }
 
-function shrink(file) {
+function shrink(file, max = 1600) {
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => {
-      const max = 1600, s = Math.min(1, max / Math.max(img.width, img.height));
+      const s = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas'); c.width = img.width * s; c.height = img.height * s;
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       res(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
@@ -347,6 +349,10 @@ async function viewScans() {
 async function viewSettings() {
   const st = await api('getSettings');
   $('#main').innerHTML = `<h1>Settings</h1><p class="sub">Email sending, who gets scan alerts, and your password.</p>
+    <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Homepage photo</h3>
+      <p class="small-print" style="margin:0 0 14px">The big image at the top of your homepage. A wide (landscape) photo works best.</p>
+      <div class="drop" id="herodrop">${st.heroImage ? `<img src="${esc(st.heroImage)}">` : '⤒<br>Click to upload a photo'}</div>
+      <input type="file" id="herofile" accept="image/*" hidden></div>
     <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Email sending</h3>
       <p class="small-print" style="margin:0 0 14px">${st.emailReady ? '✅ Email is set up. RSVP confirmations, reminders, and scan reports will send.' : '⚠️ Not set up yet. Paste your Resend key below so the site can send emails.'}</p>
       <div class="fld"><label>Resend key ${st.emailReady ? '<span class="small-print">(saved — paste a new one only to replace it)</span>' : ''}</label><input id="rk" type="password" placeholder="re_..." autocomplete="off"></div>
@@ -368,8 +374,19 @@ async function viewSettings() {
       <div class="fld"><input id="npw" type="password" minlength="8" placeholder="New password (8+ characters)" autocomplete="new-password"></div>
       <button class="btn plain" id="savepw">Update password</button></div>
     <p class="note" id="snote"></p>`;
-  const done = (m, err) => { $('#snote').className = err ? 'note err' : 'note'; $('#snote').textContent = m; };
-  $('#saverk').onclick = async () => { try { await api('saveSettings', { resendKey: $('#rk').value }); viewSettings(); } catch (e) { done(e.message, true); } };
+  const done = (m, err) => {
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = (err ? '' : '✓ ') + m;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 3500);
+  };
+  $('#herodrop').onclick = () => $('#herofile').click();
+  $('#herofile').onchange = async () => {
+    const f = $('#herofile').files[0]; if (!f) return;
+    $('#herodrop').textContent = 'Uploading…';
+    try { const { url } = await api('uploadHero', { base64: await shrink(f, 2400) }); $('#herodrop').innerHTML = `<img src="${url}">`; done('Homepage photo updated.'); }
+    catch (e) { $('#herodrop').textContent = 'Upload failed'; done(e.message, true); }
+  };
+  $('#saverk').onclick = async () => { try { await api('saveSettings', { resendKey: $('#rk').value }); await viewSettings(); done('Email key saved.'); } catch (e) { done(e.message, true); } };
   $('#savete').onclick = async () => {
     const alerts = Object.fromEntries(['master', 'Ashley', 'Lindsey', 'Jen'].map((k) => [k, $('#al_' + k).value]));
     try { await api('saveSettings', { alerts }); done('Scan alert emails saved.'); } catch (e) { done(e.message, true); }

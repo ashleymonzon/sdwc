@@ -2,7 +2,7 @@ import { getStore } from '@netlify/blobs';
 import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
 import { adminFromRequest } from '../../lib/auth.mjs';
 import { sendBatch, resendKey, alertEmails, ALERT_KEYS } from '../../lib/email.mjs';
-import { setSetting } from '../../lib/settings.mjs';
+import { setSetting, getSetting } from '../../lib/settings.mjs';
 import { inviterLabel } from '../../lib/scan-email.mjs';
 import { computeResults } from '../../lib/scoring.mjs';
 
@@ -36,6 +36,12 @@ const actions = {
     const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     await getStore('event-images').set(key, bytes, { metadata: { type: 'image/jpeg' } });
     return { url: `/api/image?k=${key}` };
+  },
+
+  async uploadHero(b) {
+    const { url } = await actions.uploadImage(b);
+    await setSetting('hero_image_url', url);
+    return { url };
   },
 
   async eventRsvps(b) {
@@ -218,7 +224,7 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
 
   // ---- Settings ----
   async getSettings() {
-    return { emailReady: !!(await resendKey()), alerts: await alertEmails() };
+    return { emailReady: !!(await resendKey()), alerts: await alertEmails(), heroImage: await getSetting('hero_image_url') };
   },
   async saveSettings(b) {
     if (typeof b.resendKey === 'string' && b.resendKey.trim()) {
