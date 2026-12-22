@@ -47,6 +47,11 @@
   .muted-row td { color: #aaa; }
   .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--sage); color: #fff; padding: 12px 22px; border-radius: 999px; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.15); z-index: 99; }
   .toast.err { background: #B4412F; }
+  .email-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.1fr); gap: 24px; align-items: start; }
+  .email-grid iframe { width: 100%; height: 640px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+  .tags { font-size: 12px; color: var(--muted); line-height: 1.8; margin: -4px 0 16px; }
+  .tags code { background: var(--tan); padding: 2px 7px; border-radius: 6px; color: #4b4538; cursor: pointer; }
+  @media (max-width: 1000px) { .email-grid { grid-template-columns: 1fr; } }
   .x-btn { background: none; border: 0; color: #B4412F; cursor: pointer; font-size: 13px; }
   .login { max-width: 400px; margin: 70px auto; }
   @media (max-width: 760px) { .shell { grid-template-columns: 1fr; } .side { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
@@ -61,7 +66,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get: () => { try { return localStorage.getItem('sdwc_admin'); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem('sdwc_admin', v) : localStorage.removeItem('sdwc_admin'); } catch {} } };
 let token = store.get();
-let tab = 'events', editing = null, scanFilter = 'All', scanEventId = null, rsvpEventId = null, announceEventId = '';
+let emailKind = 'confirm', tab = 'events', editing = null, scanFilter = 'All', scanEventId = null, rsvpEventId = null, announceEventId = '';
 
 async function auth(action, body = {}) {
   const r = await fetch('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action, ...body }) });
@@ -123,7 +128,7 @@ function renderReset(resetToken, msg = '') {
 }
 
 // ---------- App shell ----------
-const TABS = [['events', 'Events'], ['new', 'New Event'], ['subs', 'Subscribers'], ['announce', 'Send Announcement'], ['scans', 'Scan Entries'], ['settings', 'Settings']];
+const TABS = [['events', 'Events'], ['new', 'New Event'], ['subs', 'Subscribers'], ['announce', 'Send Announcement'], ['scans', 'Scan Entries'], ['emails', 'Emails'], ['settings', 'Settings']];
 function renderApp() {
   $('#root').innerHTML = `<div class="top"><div><span class="brand">SD Wellness</span><span class="badge">ADMIN</span></div>
     <div><a href="/">⌂ Site</a><button id="out">⇥ Logout</button></div></div>
@@ -131,7 +136,7 @@ function renderApp() {
     <main class="main" id="main"></main></div>`;
   document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { tab = b.dataset.t; if (tab === 'new') editing = null; if (tab === 'announce') announceEventId = ''; renderApp(); });
   $('#out').onclick = async () => { try { await auth('logout'); } catch {} token = null; store.set(null); renderLogin(); };
-  ({ events: viewEvents, new: viewForm, subs: viewSubs, announce: viewAnnounce, scans: viewScans, settings: viewSettings, rsvps: viewRsvps })[tab]().catch((e) => { if (e.message !== 'unauthorized') $('#main').innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
+  ({ events: viewEvents, new: viewForm, subs: viewSubs, announce: viewAnnounce, scans: viewScans, settings: viewSettings, rsvps: viewRsvps, emails: viewEmails })[tab]().catch((e) => { if (e.message !== 'unauthorized') $('#main').innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
 }
 
 // ---------- Events ----------
@@ -343,6 +348,41 @@ async function viewScans() {
   document.querySelectorAll('[data-ds]').forEach((b) => b.onclick = async () => { if (confirm('Delete this entry?')) { await api('deleteScan', { id: b.dataset.ds }); viewScans(); } });
   $('#ecsv').onclick = () => csv('scan-entries.csv', [['Name', 'Type', 'Email', 'Phone', 'Invited by', 'Prefers', 'Follow-up OK', 'Health score', 'Metabolic age', 'Readiness', 'Submitted'],
     ...d.entries.map((e) => [e.name, e.kind, e.email, e.phone, e.inviterLabel, e.contact_pref, e.consent ? 'Yes' : 'No', e.healthScore ?? '', e.metabolicAge ?? '', e.readiness ?? '', e.submitted])]);
+}
+
+// ---------- Editable emails ----------
+async function viewEmails() {
+  const data = await api('getEmailTemplates');
+  const t = { ...data[emailKind] }, def = data.defaults[emailKind];
+  const label = { confirm: 'RSVP confirmation', reminder: 'Day-before reminder' };
+  $('#main').innerHTML = `<h1>Emails</h1><p class="sub">Edit what people receive after they RSVP. The event details box (date, location, cost) is added automatically.</p>
+    <div class="pills">${Object.entries(label).map(([k, l]) => `<button data-k="${k}" class="${k === emailKind ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="email-grid"><div>
+      <div class="tags">Tap to insert: <code data-tag="{name}">{name}</code> <code data-tag="{first_name}">{first_name}</code> <code data-tag="{event}">{event}</code> <code data-tag="{date}">{date}</code> <code data-tag="{location}">{location}</code></div>
+      <div class="fld"><label>Subject line</label><input id="e_subject"></div>
+      <div class="fld"><label>Headline</label><input id="e_heading"></div>
+      <div class="fld"><label>Message</label><textarea id="e_message" rows="6"></textarea><small>Press Enter for a new line. Each event's "Additional notes" still get added to the confirmation.</small></div>
+      <div class="fld"><label>Closing line</label><input id="e_closing"><small>"San Diego Wellness Collective" is added underneath.</small></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn plain" id="esave">Save</button><button class="btn ghost plain" id="etest">Send me a test</button><button class="btn ghost plain" id="ereset">Reset to original</button></div>
+    </div><div><p class="small-print" style="margin:0 0 8px">Preview — subject: <b id="psub"></b></p><iframe id="pframe" title="Email preview"></iframe></div></div>`;
+  const fields = ['subject', 'heading', 'message', 'closing'];
+  const read = () => Object.fromEntries(fields.map((f) => [f, $('#e_' + f).value]));
+  const fillForm = (v) => fields.forEach((f) => { $('#e_' + f).value = v[f]; });
+  const toastMsg = (m, err) => { document.querySelectorAll('.toast').forEach((x) => x.remove()); const x = document.createElement('div'); x.className = 'toast' + (err ? ' err' : ''); x.textContent = (err ? '' : '✓ ') + m; document.body.appendChild(x); setTimeout(() => x.remove(), 3500); };
+  let timer, last;
+  const preview = () => { clearTimeout(timer); timer = setTimeout(async () => {
+    try { const m = await api('previewEmail', { kind: emailKind, template: read() }); $('#psub').textContent = m.subject; $('#pframe').srcdoc = m.html; } catch {}
+  }, 350); };
+  fillForm(t); preview();
+  fields.forEach((f) => { $('#e_' + f).oninput = preview; $('#e_' + f).onfocus = () => { last = $('#e_' + f); }; });
+  document.querySelectorAll('[data-tag]').forEach((c) => c.onmousedown = (ev) => {
+    ev.preventDefault(); const el = last || $('#e_message'); const p = el.selectionStart ?? el.value.length;
+    el.value = el.value.slice(0, p) + c.dataset.tag + el.value.slice(el.selectionEnd ?? p); el.focus(); el.selectionStart = el.selectionEnd = p + c.dataset.tag.length; preview();
+  });
+  document.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { emailKind = b.dataset.k; viewEmails(); });
+  $('#esave').onclick = async () => { try { await api('saveEmailTemplate', { kind: emailKind, template: read() }); toastMsg(label[emailKind] + ' saved.'); } catch (e) { toastMsg(e.message, true); } };
+  $('#etest').onclick = async () => { try { const r = await api('previewEmail', { kind: emailKind, template: read(), sendTest: true }); toastMsg('Test sent to ' + r.sent); } catch (e) { toastMsg(e.message, true); } };
+  $('#ereset').onclick = () => { if (confirm('Put back the original wording? (Click Save to keep it.)')) { fillForm(def); preview(); } };
 }
 
 // ---------- Settings ----------

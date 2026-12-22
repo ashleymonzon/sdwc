@@ -1,7 +1,7 @@
 import { getStore } from '@netlify/blobs';
 import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
 import { adminFromRequest } from '../../lib/auth.mjs';
-import { sendBatch, resendKey, alertEmails, ALERT_KEYS } from '../../lib/email.mjs';
+import { sendBatch, resendKey, alertEmails, ALERT_KEYS, EMAIL_DEFAULTS, emailTemplate, rsvpConfirmation, rsvpReminder, sendEmail } from '../../lib/email.mjs';
 import { setSetting, getSetting } from '../../lib/settings.mjs';
 import { inviterLabel } from '../../lib/scan-email.mjs';
 import { computeResults } from '../../lib/scoring.mjs';
@@ -222,6 +222,28 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
     return { ok: true };
   },
 
+  // ---- Editable RSVP emails ----
+  async getEmailTemplates() {
+    return { confirm: await emailTemplate('confirm'), reminder: await emailTemplate('reminder'), defaults: EMAIL_DEFAULTS };
+  },
+  async saveEmailTemplate(b) {
+    if (!EMAIL_DEFAULTS[b.kind]) throw new Error('Unknown email');
+    const t = {};
+    for (const k of Object.keys(EMAIL_DEFAULTS[b.kind])) t[k] = String(b.template?.[k] ?? '').slice(0, 2000);
+    await setSetting('email_' + b.kind, JSON.stringify(t));
+    return { ok: true };
+  },
+  async previewEmail(b, adminEmail) {
+    const sample = (await one(`SELECT * FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at LIMIT 1`))
+      || (await one(`SELECT * FROM events ORDER BY starts_at DESC LIMIT 1`))
+      || { title: 'Coastal Coffee Crawl', starts_at: new Date().toISOString(), location: 'Sip-N-Sea, Encinitas', email_notes: '' };
+    const rsvp = { name: 'Jane Doe', token: '00000000-0000-0000-0000-000000000000' };
+    const fn = b.kind === 'reminder' ? rsvpReminder : rsvpConfirmation;
+    const m = await fn(sample, rsvp, b.template);
+    if (b.sendTest) { await sendEmail({ to: adminEmail, subject: '[TEST] ' + m.subject, html: m.html }); return { sent: adminEmail }; }
+    return m;
+  },
+
   // ---- Settings ----
   async getSettings() {
     return { emailReady: !!(await resendKey()), alerts: await alertEmails(), heroImage: await getSetting('hero_image_url') };
@@ -244,12 +266,13 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
 
 export default async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-  if (!(await adminFromRequest(req))) return json({ error: 'Not authorized' }, 401);
+  const me = await adminFromRequest(req);
+  if (!me) return json({ error: 'Not authorized' }, 401);
   const body = await req.json();
   const fn = actions[body.action];
   if (!fn) return json({ error: 'Unknown action' }, 400);
   try {
-    return json(await fn(body));
+    return json(await fn(body, me));
   } catch (e) {
     return json({ error: e.message || String(e) }, 400);
   }

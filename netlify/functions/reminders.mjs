@@ -14,7 +14,7 @@ export default async () => {
       `SELECT * FROM rsvps WHERE event_id = $1 AND status = 'going' AND wants_reminders AND reminded_at IS NULL`, [ev.id]);
     for (const r of rsvps) {
       try {
-        await sendEmail({ to: r.email, ...rsvpReminder(ev, r) });
+        await sendEmail({ to: r.email, ...(await rsvpReminder(ev, r)) });
         await q(`UPDATE rsvps SET reminded_at = now() WHERE id = $1`, [r.id]);
         sent++;
       } catch (e) { console.error(e); }

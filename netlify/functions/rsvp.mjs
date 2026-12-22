@@ -39,6 +39,6 @@ export default async (req) => {
   );
   if (subscribe) await addSubscriber(name.trim().split(' ')[0], clean, 'rsvp');
 
-  try { await sendEmail({ to: clean, ...rsvpConfirmation(ev, rsvp) }); } catch (e) { console.error(e); }
+  try { await sendEmail({ to: clean, ...(await rsvpConfirmation(ev, rsvp)) }); } catch (e) { console.error(e); }
   return json({ ok: true });
 };
