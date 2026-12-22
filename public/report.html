@@ -30,15 +30,37 @@
   .answers div { font-size: 13px; line-height: 1.75; color: #444; }
   .banner { background: var(--sage-soft); color: var(--sage); border-radius: 12px; padding: 12px 16px; font-size: 14px; margin-bottom: 14px; text-align: center; }
   .disclaimer { font-size: 11px; color: #888; text-align: center; margin-top: 18px; line-height: 1.5; }
+  /* One-page PDF layout (only used when printing / saving as PDF) */
+  #pdf { position: absolute; left: -10000px; top: 0; width: 7.7in; background: #fff; color: #333; font: 9pt/1.4 Helvetica, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #pdf h1 { font: 700 19pt Helvetica, Arial, sans-serif; color: #222; margin: 0; }
+  #pdf .subt { color: #777; font-size: 8.5pt; margin: 2px 0 8px; padding-bottom: 8px; border-bottom: 1px solid #ddd; }
+  #pdf h3 { font: 700 10.5pt Helvetica, Arial, sans-serif; color: #222; margin: 0 0 4px; }
+  #pdf .box { border: 1px solid #ddd; border-radius: 8px; padding: 8px 11px; }
+  #pdf .contact { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; font-size: 8.5pt; line-height: 1.55; }
+  #pdf .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+  #pdf .stat { background: #F2F1EF; border-radius: 6px; padding: 6px 10px; font-size: 7.5pt; color: #777; }
+  #pdf .stat b { font-size: 12pt; color: #222; margin-left: 4px; }
+  #pdf .bar { height: 5px; background: #EAE6DE; border-radius: 5px; margin: 3px 0 4px; overflow: hidden; }
+  #pdf .bar span { display: block; height: 100%; background: #3E5C46; }
+  #pdf .muted { color: #6b7280; }
+  #pdf ul { margin: 2px 0 3px; padding-left: 15px; } #pdf li { margin: 0; }
+  #pdf p { margin: 0 0 3px; }
+  #pdf .cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  #pdf .sec { margin-top: 9px; }
+  #pdf .answers { columns: 2; column-gap: 18px; font-size: 8pt; line-height: 1.45; }
+  #pdf .answers div { break-inside: avoid; }
+  #pdf .prio { color: #3E5C46; font-weight: 700; margin-bottom: 2px; }
+  #pdf .foot { color: #8a8fa3; font-size: 7pt; margin-top: 10px; padding-top: 6px; border-top: 1px solid #eee; }
+  @page { size: letter; margin: 0.4in; }
   @media print {
     body { background: #fff; }
-    .no-print { display: none !important; }
-    .wrap { max-width: none; padding: 0; }
-    .r-card, .tile { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .wrap { display: none !important; }
+    #pdf { position: static; }
   }
 </style>
 </head>
 <body>
+<div id="pdf"></div>
 <div class="wrap" id="app"><p class="empty" style="text-align:center">Loading your report…</p></div>
 <script>
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +87,7 @@ async function load() {
   document.title = `${d.name} — Metabolic Report`;
   document.getElementById('app').innerHTML = `
     ${q.get('new') ? `<div class="banner no-print">A copy of your report was sent to ${esc(d.email)}.</div>` : ''}
-    <button class="btn ghost plain block no-print" style="padding:11px;margin-bottom:6px" onclick="print()">⤓ Download PDF</button>
+    <button class="btn ghost plain block no-print" style="padding:11px;margin-bottom:6px" onclick="fitPdf();print()">⤓ Download PDF</button>
     <p class="small-print no-print" style="text-align:center;margin:0 0 14px">In the print window, choose <b>Save as PDF</b>. On a phone, tap Share → Save to Files.</p>
     <div style="text-align:center;margin-bottom:16px"><h1 style="font-size:28px">${team ? 'Metabolic Report' : 'Your Metabolic Report'}</h1>
       <div class="small-print" style="margin-top:4px">${esc(team ? d.name : first + "'s personalized analysis")} · San Diego Wellness Collective</div></div>
@@ -107,8 +129,61 @@ async function load() {
       <p><b>Where ${team ? "they'd" : "you'd"} like to be:</b> ${esc(d.vision || '—')}</p><p style="margin:0"><b>Why it matters:</b> ${esc(d.why || '—')}</p></div>
     <p class="disclaimer">This metabolic scan provides estimated health indicators based on self-reported answers and is not a medical diagnosis.</p>
     <p class="no-print" style="text-align:center;margin-top:18px"><a href="/">Back to San Diego Wellness Collective</a></p>`;
+
+  // ----- One-page PDF version -----
+  const li = (a) => `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  document.getElementById('pdf').innerHTML = `
+    <h1>${team ? 'Metabolic Report' : 'Your Metabolic Report'}</h1>
+    <div class="subt">${esc(team ? d.name : first + "'s personalized analysis")} · San Diego Wellness Collective</div>
+    <div class="box"><h3>Contact</h3><div class="contact">
+      <div><b>${esc(d.name)}</b><br>Phone: ${esc(d.phone || '—')} (prefers ${esc(d.contact_pref || '—')})<br>Email: ${esc(d.email)}</div>
+      <div>Invited by: ${esc(d.invited)}<br>Readiness: ${esc(d.readiness)}/10<br>Submitted: ${esc(d.submitted)}</div></div></div>
+    <div class="stats">
+      <div class="stat">Health score <b>${R.healthScore}/100</b></div>
+      <div class="stat">Metabolic age <b>${R.metabolicAge}</b> (actual ${R.actualAge})</div>
+      <div class="stat">Est. body fat <b>${R.bodyFatRange[0]}%–${R.bodyFatRange[1]}%</b></div>
+      <div class="stat">Visceral fat <b>${esc(R.visceral)}</b></div>
+      <div class="stat">Fat burn <b>${R.fatBurn}/10</b></div>
+      <div class="stat">BMR <b>${R.bmr.toLocaleString()} cal</b></div>
+    </div>
+    <div style="display:flex;justify-content:space-between"><h3>Fat Burn Efficiency</h3><h3>${R.fatBurn}/10</h3></div>
+    <div class="bar"><span style="width:${R.fatBurn * 10}%"></span></div>
+    <p class="muted">${esc(R.fatBurnText)}</p>
+    <div class="cols">
+      <div>
+        <div class="sec"><h3>What You Told Us</h3>${feelings.length ? `<p>Here's what you've been noticing lately:</p>${li(feelings)}<p class="muted">These signals can show up long before more serious metabolic issues develop.</p>` : `<p>You didn't flag any of the common warning signs.</p>`}</div>
+        <div class="sec"><h3>The Metabolic Reset</h3><p>When metabolism becomes dysregulated, simply eating less rarely solves the problem. A structured metabolic reset helps:</p>
+          ${li(['stabilize blood sugar', 'protect lean muscle', 'retrain fat metabolism', 'reduce visceral fat'])}
+          <p>When metabolism becomes synchronized again, many people experience more stable energy, reduced cravings, and improved fat metabolism. This approach is often called <b>Metabolic Synchronization</b>.</p></div>
+      </div>
+      <div>
+        <div class="sec"><h3>Your Top Metabolic Priority</h3><div class="prio">${esc(R.priority.title)}</div><p>${esc(R.priority.why)}</p><p>Focusing here can help support:</p>${li(R.priority.bullets)}</div>
+        <div class="sec"><h3>Your Personalized Path Forward</h3><p>Based on your responses, if you want to <b>${esc(p.goal)}</b>${p.feeling ? ` and overcome <b>${esc(p.feeling)}</b>` : ''}, restoring metabolic balance may be the key to unlocking better energy, improved fat metabolism, and long-term health.</p>
+          <p class="muted">Improving metabolic function helps the body stabilize energy, reduce cravings, and restore efficient fat burning.</p></div>
+      </div>
+    </div>
+    <div class="sec"><h3>All Answers</h3><div class="answers">${d.answers.map(([k, v]) => `<div>${esc(k)}: ${esc(v)}</div>`).join('')}</div></div>
+    <div class="sec"><h3>${team ? 'Their Vision' : 'Your Vision'}</h3>
+      <p><b>Where ${team ? "they'd" : "you'd"} like to be:</b> ${esc(d.vision || '—')}</p><p><b>Why it matters:</b> ${esc(d.why || '—')}</p></div>
+    <div class="foot">This metabolic scan provides estimated health indicators based on self-reported answers and is not a medical diagnosis.</div>`;
 }
+
+// Shrink the PDF layout just enough to always fit on one letter page
+function fitPdf() {
+  // Letter page minus 0.4in margins = 7.7in x 10.2in (96px per inch)
+  const el = document.getElementById('pdf'), W = 7.7 * 96, H = 10.2 * 96 - 4;
+  let z = 1;
+  for (let i = 0; i < 4; i++) {
+    el.style.zoom = 1; el.style.width = (W / z) + 'px';
+    const h = el.scrollHeight * z;
+    if (h <= H) break;
+    z = Math.max(0.55, z * H / h);
+  }
+  el.style.zoom = z;
+}
+window.addEventListener('beforeprint', fitPdf);
 load().then(() => {
+  fitPdf();
   if (q.get('pdf')) setTimeout(() => print(), 600);   // opens "Save as PDF" right away
 });
 </script>
