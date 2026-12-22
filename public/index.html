@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>San Diego Wellness Collective</title>
+<meta name="description" content="Gather, move, and grow with San Diego's most intentional wellness community.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-in">
+  <a class="brand" href="/">SD Wellness Collective</a>
+  <button class="menu-btn" aria-label="Menu" onclick="document.querySelector('.links').classList.toggle('open')">☰</button>
+  <div class="links">
+    <a href="#about">About</a><a href="#events">Events</a><a href="#connect">Connect</a><a class="admin" href="/admin/">Admin</a>
+  </div>
+</div></nav>
+
+<header class="hero">
+  <img class="bg" src="/img/hero.jpg" alt="San Diego coastline at golden hour with a person doing yoga on the beach" onerror="this.remove()">
+  <div class="hero-in">
+    <p class="eyebrow">San Diego Wellness Collective</p>
+    <h1>Where Movement<br><em>Meets Community</em></h1>
+    <p class="sub">Gather, move, and grow with San Diego's most intentional wellness community.</p>
+    <a class="btn" href="#events">Explore Events</a>
+  </div>
+</header>
+
+<section class="block" id="about">
+  <p class="eyebrow">Our Collective</p>
+  <h2>Movement, Strength &amp;<br>Longevity — Together</h2>
+  <div class="divider"></div>
+  <p class="lead">We're a San Diego community built around showing up — for a morning run on the coast, a strength session in the park, or a quiet stretch at sunset. No memberships, no pressure. Just real people investing in their wellbeing, one gathering at a time.</p>
+</section>
+
+<section class="block" id="events">
+  <p class="eyebrow">What's Coming</p>
+  <h2>Upcoming Gatherings</h2>
+  <div class="divider"></div>
+  <div id="event-list"><p class="empty">Loading…</p></div>
+</section>
+
+<section class="block" id="connect">
+  <p class="eyebrow">Stay Connected</p>
+  <h2>Never Miss a Gathering</h2>
+  <p class="lead">Get notified when new events drop — no spam, just good movement.</p>
+  <form class="join" id="join">
+    <input name="first_name" placeholder="First name" autocomplete="given-name">
+    <input name="email" type="email" placeholder="Email address" required autocomplete="email">
+    <button class="btn">Join</button>
+  </form>
+  <p class="note" id="join-note"></p>
+</section>
+
+<footer>
+  <div class="foot-in">
+    <div><div class="brand">SD Wellness Collective</div>Movement, strength &amp; longevity — rooted in San Diego.</div>
+    <div>San Diego, California<br>Have an event idea? <a href="mailto:sandiegowellnesscollective@gmail.com">Email us</a></div>
+  </div>
+  <div class="copy">© <span id="yr"></span> San Diego Wellness Collective. All rights reserved.</div>
+</footer>
+
+<div class="modal-bg" id="rsvp-bg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <button class="x" aria-label="Close" onclick="closeRsvp()">×</button>
+    <div id="rsvp-body"></div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

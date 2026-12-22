@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin | SD Wellness Collective</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); background: #F4F1EB; }
+  .top .brand { font-size: 19px; }
+  .badge { font-size: 11px; letter-spacing: .14em; background: var(--tan); padding: 4px 10px; border-radius: 999px; margin-left: 10px; color: #5a5446; }
+  .top a, .top button { font-size: 14px; color: var(--ink); text-decoration: none; background: none; border: 0; cursor: pointer; margin-left: 16px; }
+  .shell { display: grid; grid-template-columns: 200px 1fr; min-height: calc(100vh - 54px); }
+  .side { border-right: 1px solid var(--line); padding: 18px 8px; }
+  .side button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 11px 14px; border-radius: 10px; font: 14px var(--sans); color: var(--ink); cursor: pointer; margin-bottom: 4px; }
+  .side button.on { background: var(--sage); color: #fff; }
+  .main { padding: 32px 36px; max-width: 900px; }
+  .main h1 { font-size: 32px; margin-bottom: 6px; }
+  .main .sub { color: var(--muted); font-size: 14px; margin: 0 0 26px; }
+  .fld { margin-bottom: 18px; } .fld label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+  .fld small { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ev-row { display: flex; gap: 16px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; cursor: pointer; }
+  .ev-row img, .ev-row .ph { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: var(--tan); flex: none; }
+  .ev-row .t { font-family: var(--serif); font-size: 18px; } .ev-row .m { font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .st { margin-left: auto; font-size: 11px; letter-spacing: .1em; padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .st.published { background: var(--sage-soft); color: var(--sage); } .st.pending { background: #FBEFD9; color: #A86E14; } .st.denied { background: #FBE3E0; color: #B4412F; }
+  .drop { border: 1.5px dashed #cfc8bb; border-radius: 14px; padding: 26px; text-align: center; color: var(--muted); cursor: pointer; background: #fff; }
+  .drop img { max-height: 180px; margin: 0 auto; border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #F0ECE4; vertical-align: top; }
+  th { font-weight: 600; background: #F8F6F1; }
+  .stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .stat .k { font-size: 12px; color: var(--muted); } .stat .v { font-family: var(--serif); font-size: 30px; }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  .pills button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font: 13px var(--sans); cursor: pointer; }
+  .pills button.on { background: var(--sage); color: #fff; border-color: var(--sage); }
+  .alert { background: #FBE9E7; color: #B4412F; border: 1px solid #F2C7C0; border-radius: 12px; padding: 12px 16px; font-size: 14px; margin-bottom: 16px; }
+  .winner { background: var(--sage-soft); color: var(--sage); border-radius: 12px; padding: 14px; font-size: 16px; text-align: center; margin-top: 10px; }
+  .x-btn { background: none; border: 0; color: #B4412F; cursor: pointer; font-size: 13px; }
+  .login { max-width: 400px; margin: 70px auto; }
+  @media (max-width: 760px) { .shell { grid-template-columns: 1fr; } .side { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+    .side button { white-space: nowrap; width: auto; } .main { padding: 22px 16px; } .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cfg = await (await fetch('/api/config')).json();
+const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+let session = (await sb.auth.getSession()).data.session;
+let tab = 'events', editing = null, scanFilter = 'All', scanEventId = null;
+
+async function api(action, body = {}) {
+  const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action, ...body }) });
+  const d = await r.json();
+  if (r.status === 401) { await sb.auth.signOut(); session = null; renderLogin('That account is not an admin.'); throw new Error('unauthorized'); }
+  if (!r.ok) throw new Error(d.error || 'Something went wrong');
+  return d;
+}
+
+sb.auth.onAuthStateChange((event, s) => {
+  session = s;
+  if (event === 'PASSWORD_RECOVERY') renderNewPassword();
+});
+
+// ---------- Auth screens ----------
+function renderLogin(msg = '') {
+  $('#root').innerHTML = `<div class="login"><p style="margin-bottom:20px"><a href="/">← Back to site</a></p><div class="card">
+    <h1 style="font-size:28px;margin-bottom:6px">Admin Login</h1><p class="sub" style="color:var(--muted);margin:0 0 22px">Sign in to manage events and community.</p>
+    ${msg ? `<div class="alert">${esc(msg)}</div>` : ''}
+    <form id="lf"><div class="fld"><label>Email</label><input name="email" type="email" placeholder="you@email.com" required autocomplete="username"></div>
+    <div class="fld"><label>Password</label><input name="password" type="password" placeholder="••••••••" required autocomplete="current-password"></div>
+    <button class="btn plain block">Sign In</button></form>
+    <p style="text-align:center;margin-top:16px"><button class="linkbtn" id="forgot">Forgot password?</button></p></div></div>`;
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault();
+    const { data, error } = await sb.auth.signInWithPassword({ email: e.target.email.value, password: e.target.password.value });
+    if (error) return renderLogin(error.message);
+    session = data.session; renderApp();
+  };
+  $('#forgot').onclick = async () => {
+    const email = $('#lf').email.value;
+    if (!email) return renderLogin('Type your email above first, then click Forgot password.');
+    await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/admin/' });
+    renderLogin('If that email is an admin, a reset link is on its way.');
+  };
+}
+function renderNewPassword() {
+  $('#root').innerHTML = `<div class="login"><div class="card"><h1 style="font-size:26px;margin-bottom:16px">Set a new password</h1>
+    <form id="np"><div class="fld"><label>New password</label><input name="p" type="password" minlength="8" required autocomplete="new-password"></div>
+    <button class="btn plain block">Save password</button></form></div></div>`;
+  $('#np').onsubmit = async (e) => {
+    e.preventDefault();
+    const { error } = await sb.auth.updateUser({ password: e.target.p.value });
+    if (error) return alert(error.message);
+    renderApp();
+  };
+}
+
+// ---------- App shell ----------
+const TABS = [['events', 'Events'], ['new', 'New Event'], ['subs', 'Subscribers'], ['announce', 'Send Announcement'], ['scans', 'Scan Entries']];
+function renderApp() {
+  $('#root').innerHTML = `<div class="top"><div><span class="brand">SD Wellness</span><span class="badge">ADMIN</span></div>
+    <div><a href="/">⌂ Site</a><button id="out">⇥ Logout</button></div></div>
+    <div class="shell"><nav class="side">${TABS.map(([k, l]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav>
+    <main class="main" id="main"></main></div>`;
+  document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { tab = b.dataset.t; if (tab === 'new') editing = null; renderApp(); });
+  $('#out').onclick = async () => { await sb.auth.signOut(); session = null; renderLogin(); };
+  ({ events: viewEvents, new: viewForm, subs: viewSubs, announce: viewAnnounce, scans: viewScans })[tab]().catch((e) => { if (e.message !== 'unauthorized') $('#main').innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
+}
+
+// ---------- Events ----------
+let EVENTS = [];
+async function viewEvents() {
+  $('#main').innerHTML = '<p class="empty">Loading…</p>';
+  EVENTS = (await api('listEvents')).events;
+  $('#main').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><h1>Events</h1><p class="sub">Manage your community gatherings</p></div>
+    <button class="btn plain" id="newbtn">+ New Event</button></div>
+    ${EVENTS.length ? EVENTS.map((e) => `<div class="ev-row" data-id="${e.id}">${e.image_url ? `<img src="${esc(e.image_url)}">` : '<div class="ph"></div>'}
+      <div><div class="t">${esc(e.title)}</div><div class="m">${esc(e.when)} · ${esc(e.location)}</div><div class="m">${e.going} going</div></div>
+      <span class="st ${e.status}">${e.status === 'published' ? 'LIVE' : e.status.toUpperCase()}</span></div>`).join('') : '<p class="empty">No events yet.</p>'}`;
+  $('#newbtn').onclick = () => { tab = 'new'; editing = null; renderApp(); };
+  document.querySelectorAll('.ev-row').forEach((r) => r.onclick = () => { editing = EVENTS.find((e) => e.id === r.dataset.id); tab = 'new'; renderApp(); });
+}
+
+async function viewForm() {
+  const e = editing || { status: 'published' };
+  $('#main').innerHTML = `<p><button class="linkbtn" id="backev">← Back to Events</button></p>
+    <h1>${editing ? 'Edit Event' : 'Create Event'}</h1><p class="sub"></p>
+    <form id="ef">
+      <div class="fld"><label>Title</label><input name="title" placeholder="Morning Beach Run" value="${esc(e.title || '')}" required></div>
+      <div class="fld"><label>Description</label><textarea name="description" rows="4" placeholder="Tell the community what to expect...">${esc(e.description || '')}</textarea></div>
+      <div class="grid2"><div class="fld"><label>Date &amp; Time <span style="color:var(--muted);font-weight:400">(Pacific)</span></label><input name="local" type="datetime-local" value="${esc(e.local || '')}" required></div>
+        <div class="fld"><label>Location</label><input name="location" placeholder="La Jolla Shores" value="${esc(e.location || '')}" required></div></div>
+      <div class="fld"><label>Event Image</label><div class="drop" id="drop">${e.image_url ? `<img src="${esc(e.image_url)}">` : '⤒<br>Click to upload an image'}</div>
+        <input type="file" id="file" accept="image/*" hidden><input type="hidden" name="image_url" value="${esc(e.image_url || '')}">
+        ${e.image_url ? '<small><button type="button" class="linkbtn" id="rmimg">Remove image</button></small>' : ''}</div>
+      <div class="grid2"><div class="fld"><label>Cost</label><input name="cost" placeholder="e.g. $25 — leave blank if free" value="${esc(e.cost || '')}"></div>
+        <div class="fld"><label>Payment Link</label><input name="payment_url" placeholder="https://venmo.com/..." value="${esc(e.payment_url || '')}"></div></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:10px 0 22px">
+      <h3 style="font-size:20px">Email settings</h3><p class="sub" style="margin:4px 0 16px">Included in confirmation and reminder emails only — not shown on the public event page.</p>
+      <div class="fld"><label>Physical address (optional)</label><input name="email_address" placeholder="e.g. 3181 Ash St, San Diego, CA 92102" value="${esc(e.email_address || '')}"><small>Use when the public location is vague but you want the real address in emails.</small></div>
+      <div class="fld"><label>Additional notes (optional)</label><textarea name="email_notes" rows="3" placeholder="e.g. Coffee stops: Communal, Achilles, Better Buzz">${esc(e.email_notes || '')}</textarea><small>Appended at the bottom of confirmation emails.</small></div>
+      <div class="fld"><label>Status</label><select name="status">
+        <option value="published" ${e.status === 'published' ? 'selected' : ''}>Published (live on the site)</option>
+        <option value="pending" ${e.status === 'pending' ? 'selected' : ''}>Pending (hidden)</option>
+        <option value="denied" ${e.status === 'denied' ? 'selected' : ''}>Denied (hidden)</option></select></div>
+      <p class="note err" id="fnote"></p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="btn plain">${editing ? 'Save Changes' : 'Create Event'}</button>
+        ${editing ? '<button type="button" class="btn ghost plain" id="viewrsvps">See RSVPs</button><button type="button" class="btn ghost plain" id="del" style="color:#B4412F">Delete</button>' : ''}</div>
+    </form><div id="rsvplist" style="margin-top:24px"></div>`;
+  const f = $('#ef');
+  $('#backev').onclick = () => { tab = 'events'; renderApp(); };
+  $('#drop').onclick = () => $('#file').click();
+  if ($('#rmimg')) $('#rmimg').onclick = () => { f.image_url.value = ''; $('#drop').innerHTML = '⤒<br>Click to upload an image'; };
+  $('#file').onchange = async () => {
+    const file = $('#file').files[0]; if (!file) return;
+    $('#drop').textContent = 'Uploading…';
+    try {
+      const base64 = await shrink(file);
+      const { url } = await api('uploadImage', { base64 });
+      f.image_url.value = url; $('#drop').innerHTML = `<img src="${url}">`;
+    } catch (err) { $('#drop').textContent = 'Upload failed: ' + err.message; }
+  };
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const body = Object.fromEntries(new FormData(f).entries());
+    if (editing) body.id = editing.id;
+    try { await api('saveEvent', body); tab = 'events'; editing = null; renderApp(); }
+    catch (err) { $('#fnote').textContent = err.message; }
+  };
+  if (editing) {
+    $('#del').onclick = async () => { if (!confirm(`Delete "${editing.title}"? This also removes its RSVPs.`)) return; await api('deleteEvent', { id: editing.id }); tab = 'events'; editing = null; renderApp(); };
+    $('#viewrsvps').onclick = async () => {
+      const { rsvps } = await api('eventRsvps', { id: editing.id });
+      $('#rsvplist').innerHTML = rsvps.length ? `<h3 style="font-size:20px;margin-bottom:10px">RSVPs (${rsvps.filter((r) => r.status === 'going').length} going)</h3>
+        <table><tr><th>Name</th><th>Email</th><th>Phone</th><th>Status</th></tr>${rsvps.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${esc(r.phone || '')}</td><td>${r.status}</td></tr>`).join('')}</table>
+        <p><button class="linkbtn" id="rcsv">Export CSV</button></p>` : '<p class="empty">No RSVPs yet.</p>';
+      if ($('#rcsv')) $('#rcsv').onclick = () => csv(`rsvps-${editing.title}.csv`, [['Name', 'Email', 'Phone', 'Status'], ...rsvps.map((r) => [r.name, r.email, r.phone || '', r.status])]);
+    };
+  }
+}
+
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1600, s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = img.width * s; c.height = img.height * s;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = () => rej(new Error('Could not read that image'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function csv(name, rows) {
+  const text = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click();
+}
+
+// ---------- Subscribers ----------
+async function viewSubs() {
+  $('#main').innerHTML = '<p class="empty">Loading…</p>';
+  const { subscribers } = await api('listSubscribers');
+  $('#main').innerHTML = `<h1>Subscribers</h1><p class="sub">${subscribers.length} people get your announcements.</p>
+    <p><button class="btn ghost plain" id="scsv">⤓ Export CSV</button></p>
+    <table><tr><th>Name</th><th>Email</th><th>Joined from</th><th>Date</th><th></th></tr>
+    ${subscribers.map((s) => `<tr><td>${esc(s.first_name || '')}</td><td>${esc(s.email)}</td><td>${esc(s.source || '')}</td><td>${new Date(s.created_at).toLocaleDateString()}</td>
+      <td><button class="x-btn" data-del="${s.id}">Remove</button></td></tr>`).join('')}</table>`;
+  $('#scsv').onclick = () => csv('subscribers.csv', [['First name', 'Email', 'Source', 'Joined'], ...subscribers.map((s) => [s.first_name, s.email, s.source, s.created_at])]);
+  document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (confirm('Remove this subscriber?')) { await api('deleteSubscriber', { id: b.dataset.del }); viewSubs(); } });
+}
+
+// ---------- Announcement ----------
+async function viewAnnounce() {
+  const { events } = await api('upcomingPublished');
+  $('#main').innerHTML = `<h1>Send Announcement</h1><p class="sub">Email all subscribers about upcoming events.</p>
+    <div class="fld"><label>Subject</label><input id="asub" value="Upcoming gatherings — San Diego Wellness Collective"></div>
+    <div class="fld"><label>Intro message</label><textarea id="intro" rows="4" placeholder="Here's what's coming up this month…"></textarea></div>
+    <h3 style="font-size:20px;margin:6px 0 10px">Upcoming Events</h3>
+    ${events.length ? events.map((e) => `<div class="ev-row" style="cursor:default"><div><div class="t">${esc(e.title)}</div><div class="m">${esc(e.when)} · ${esc(e.location)}</div></div></div>`).join('')
+      : '<div class="drop" style="cursor:default">No upcoming published events found.</div>'}
+    <p class="note" id="anote"></p>
+    <button class="btn plain" id="send" ${events.length ? '' : 'disabled'}>➤ Send to Subscribers</button>`;
+  $('#send').onclick = async () => {
+    if (!confirm('Send this announcement to all subscribers now?')) return;
+    $('#send').disabled = true;
+    try { const { sent } = await api('sendAnnouncement', { intro: $('#intro').value, subject: $('#asub').value }); $('#anote').textContent = `Sent to ${sent} subscribers.`; }
+    catch (e) { $('#anote').className = 'note err'; $('#anote').textContent = e.message; $('#send').disabled = false; }
+  };
+}
+
+// ---------- Scan entries & raffle ----------
+async function viewScans() {
+  $('#main').innerHTML = '<p class="empty">Loading…</p>';
+  const d = await api('scanEntries', scanEventId ? { eventId: scanEventId } : {});
+  const ev = d.event, list = d.entries.filter((e) => scanFilter === 'All' || e.inviter === scanFilter);
+  const count = (who) => d.entries.filter((e) => e.inviter === who).length;
+  const scans = d.entries.filter((e) => e.kind === 'scan').length, checkins = d.entries.length - scans;
+  $('#main').innerHTML = `<h1>Scan entries and raffle</h1><p class="sub">Admin only</p>
+    ${!ev && !scanEventId ? '<div class="alert">No event found for today.</div>' : ''}
+    <div class="fld"><label>Raffle entries for</label><select id="evpick"><option value="">Today's event</option>
+      ${d.events.map((e) => `<option value="${e.id}" ${e.id === scanEventId ? 'selected' : ''}>${esc(e.label)}</option>`).join('')}</select></div>
+    ${ev ? `<p style="font-family:var(--serif);font-size:18px;margin:0 0 4px">${esc(ev.title)}</p><p class="small-print">${esc(ev.when)}</p>` : ''}
+    <div class="stat-row"><div class="stat"><div class="k">Raffle entries</div><div class="v">${d.entries.length}</div><div class="small-print">${scans} scans · ${checkins} check-in</div></div>
+      <div class="stat"><div class="k">By inviter</div><div style="margin-top:8px;font-size:14px">Lindsey ${count('Lindsey')} · Jen ${count('Jen')} · Ashley ${count('Ashley')} · Other ${count('Other')}</div></div></div>
+    <div class="fld"><input id="prize" placeholder="Prize (e.g. Metabolic scale)"></div>
+    <button class="btn plain block" id="draw" ${ev && d.entries.length ? '' : 'disabled'}>🎁 Draw a winner</button>
+    <div id="win"></div>
+    ${d.draws.length ? `<p class="small-print" style="margin-top:10px">Past draws: ${d.draws.map((x) => `${esc(x.winner)}${x.prize ? ' (' + esc(x.prize) + ')' : ''}`).join(' · ')}</p>` : ''}
+    <div style="display:flex;gap:10px;margin-top:22px"><input id="guest" placeholder="Name of guest skipping the scan"><button class="btn plain" id="addg" ${ev ? '' : 'disabled'}>Add</button></div>
+    <p class="small-print">Adds a raffle-only entry for guests who chose not to do the scan</p>
+    <div class="pills">${['All', 'Lindsey', 'Jen', 'Ashley', 'Other'].map((p) => `<button data-f="${p}" class="${scanFilter === p ? 'on' : ''}">${p}</button>`).join('')}</div>
+    ${list.length ? `<table><tr><th>Name</th><th>Invited by</th><th>Contact</th><th>Score</th><th></th></tr>
+      ${list.map((e) => `<tr><td>${esc(e.name)}${e.kind === 'checkin' ? ' <span class="small-print">(check-in)</span>' : ''}<div class="small-print">${esc(e.submitted)}</div></td>
+        <td>${esc(e.inviterLabel)}</td><td>${esc(e.phone || '')}<div class="small-print">${esc(e.email || '')}${e.contact_pref ? ' · prefers ' + esc(e.contact_pref) : ''}</div></td>
+        <td>${e.kind === 'scan' ? `${e.healthScore}/100 · <a href="/report?t=${e.token}&team=1" target="_blank">report</a>` : '—'}</td>
+        <td><button class="x-btn" data-ds="${e.id}">Delete</button></td></tr>`).join('')}</table>`
+      : '<p class="empty" style="text-align:center">No entries for this event yet.</p>'}
+    <button class="btn ghost plain block" style="margin-top:18px" id="ecsv">⤓ Export CSV</button>`;
+  $('#evpick').onchange = (x) => { scanEventId = x.target.value || null; viewScans(); };
+  document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { scanFilter = b.dataset.f; viewScans(); });
+  $('#draw').onclick = async () => {
+    try { const { winner } = await api('drawWinner', { eventId: ev.id, prize: $('#prize').value }); $('#win').innerHTML = `<div class="winner">🎉 Winner: <b>${esc(winner)}</b></div>`; }
+    catch (e) { $('#win').innerHTML = `<div class="alert" style="margin-top:10px">${esc(e.message)}</div>`; }
+  };
+  $('#addg').onclick = async () => { await api('addCheckin', { eventId: ev.id, name: $('#guest').value }); viewScans(); };
+  document.querySelectorAll('[data-ds]').forEach((b) => b.onclick = async () => { if (confirm('Delete this entry?')) { await api('deleteScan', { id: b.dataset.ds }); viewScans(); } });
+  $('#ecsv').onclick = () => csv('scan-entries.csv', [['Name', 'Type', 'Email', 'Phone', 'Invited by', 'Prefers', 'Follow-up OK', 'Health score', 'Metabolic age', 'Readiness', 'Submitted'],
+    ...d.entries.map((e) => [e.name, e.kind, e.email, e.phone, e.inviterLabel, e.contact_pref, e.consent ? 'Yes' : 'No', e.healthScore ?? '', e.metabolicAge ?? '', e.readiness ?? '', e.submitted])]);
+}
+
+if (location.hash.includes('type=recovery')) renderNewPassword();
+else if (session) renderApp(); else renderLogin();
+</script>
+</body>
+</html>

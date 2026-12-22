@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan | San Diego Wellness Collective</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main class="page"><div class="card" id="app"></div></main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const A = { feelings: [], impact: [], goals: [] };          // answers
+const C = { consent: false };                               // contact
+let step = 0, waistMode = 'enter';
+
+const ICONS = ['👤', '📏', '〰', '♡', '✦', '◎', '◉'];
+const single = (key, opts, cls = '') => `<div class="opts ${cls}">${opts.map((o) =>
+  `<button type="button" class="opt ${A[key] === o ? 'on' : ''}" data-k="${key}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+const multi = (key, opts, max) => `<div class="opts one">${opts.map((o) =>
+  `<button type="button" class="opt ${A[key].includes(o) ? 'on' : ''}" data-m="${key}" data-v="${esc(o)}" data-max="${max || ''}">${esc(o)}</button>`).join('')}</div>`;
+
+const STEPS = [
+  { title: 'About You', sub: "Let's start with some basics", body: () => `
+      <div class="q"><div class="ql">Biological Sex</div>${single('sex', ['Male', 'Female'])}</div>
+      <div class="q"><label>Age</label><input type="number" inputmode="numeric" data-i="age" placeholder="Enter your age" value="${A.age ?? ''}"></div>`,
+    ok: () => A.sex && +A.age >= 13 && +A.age <= 110 },
+  { title: 'Body Metrics', sub: 'Used for metabolic calculations', body: () => `
+      <div class="q"><label>Height</label><div class="row2">
+        <div class="unit"><input type="number" inputmode="numeric" data-i="height_ft" value="${A.height_ft ?? ''}"><span>ft</span></div>
+        <div class="unit"><input type="number" inputmode="numeric" data-i="height_in" value="${A.height_in ?? ''}"><span>in</span></div></div></div>
+      <div class="q"><label>Weight</label><div class="unit"><input type="number" inputmode="decimal" data-i="weight_lb" placeholder="Enter your weight" value="${A.weight_lb ?? ''}"><span>lbs</span></div></div>
+      <div class="q"><div class="q-head"><label>Waist Circumference</label>
+        <button type="button" class="linkbtn" id="waist-toggle">${waistMode === 'enter' ? 'Estimate Instead' : 'Enter Instead'}</button></div>
+        <div style="margin-top:12px">${waistMode === 'enter'
+          ? `<div class="unit"><input type="number" inputmode="decimal" data-i="waist_in" placeholder="Enter waist measurement in inches" value="${A.waist_in ?? ''}"><span>in</span></div>`
+          : single('waist_range', ['Under 30 in', '30–34 in', '35–39 in', '40+ in'])}</div></div>`,
+    ok: () => +A.height_ft >= 3 && +A.height_ft <= 8 && +A.weight_lb >= 70 && +A.weight_lb <= 700 && (waistMode === 'enter' ? +A.waist_in >= 18 && +A.waist_in <= 80 : !!A.waist_range),
+    hint: () => (A.weight_lb && (+A.weight_lb < 70 || +A.weight_lb > 700)) ? 'Please double-check your weight (in pounds).' : '' },
+  { title: 'Metabolic Symptoms', sub: 'Help us understand your metabolic patterns', body: () => `
+      <div class="q"><div class="ql">How often do you experience energy crashes after meals?</div>${single('crashes', ['Never', 'Sometimes', 'Often', 'Daily'])}</div>
+      <div class="q"><div class="ql">Do you feel hungry again within 1–2 hours after eating?</div>${single('hungry', ['Rarely', 'Sometimes', 'Frequently'])}</div>
+      <div class="q"><div class="ql">How strong are your sugar or carb cravings?</div>${single('cravings', ['Low', 'Moderate', 'High', 'Extreme'])}</div>
+      <div class="q"><div class="ql">Do you feel shaky, irritable, or light-headed if you skip a meal?</div>${single('shaky', ['Never', 'Occasionally', 'Frequently'])}</div>`,
+    ok: () => A.crashes && A.hungry && A.cravings && A.shaky },
+  { title: 'Lifestyle Markers', sub: 'Your daily habits impact your metabolism', body: () => `
+      <div class="q"><div class="ql">How many days per week do you exercise?</div>${single('exercise', ['0 – 1 days', '2 – 3 days', '4+ days'])}</div>
+      <div class="q"><div class="ql">How would you rate your sleep quality?</div>${single('sleep', ['Poor', 'Average', 'Good'])}</div>
+      <div class="q"><div class="ql">Where do you tend to gain weight first?</div>${single('gain_first', ['Stomach', 'Hips', 'Evenly distributed'])}</div>`,
+    ok: () => A.exercise && A.sleep && A.gain_first },
+  { title: 'Your Vision', sub: 'Help us understand what success looks like for you', body: () => `
+      <div class="q"><label>In a perfect world, if you could not fail — describe where you would like to be in your health...</label>
+        <textarea rows="4" data-i="vision" placeholder="Describe your ideal health outcome...">${esc(A.vision || '')}</textarea></div>
+      <div class="q"><label>Why is that important to you?</label>
+        <textarea rows="4" data-i="why" placeholder="What would achieving this mean for your life?">${esc(A.why || '')}</textarea></div>`,
+    ok: () => (A.vision || '').trim() && (A.why || '').trim() },
+  { title: "How You're Feeling", sub: 'Select all that apply', body: () => `
+      <div class="q"><div class="ql">Which of these describe how you've been feeling lately?</div>${multi('feelings', ['Low energy during the day', 'Brain fog or trouble focusing', 'Strong cravings for sugar or carbs', 'Weight that keeps creeping up', 'Feeling tired even after sleeping', 'Frustrated with failed diets', 'None of the above'])}</div>
+      <div class="q"><label>Other (please specify)</label><input data-i="other_symptoms" placeholder="Describe any other symptoms..." value="${esc(A.other_symptoms || '')}"></div>
+      <div class="q"><div class="ql">How is this struggle affecting your life right now?<small>Choose as many as apply</small></div>${multi('impact', ['Reduced energy and motivation', 'Impact on family relationships', 'Work productivity decline', 'Mental health challenges', 'Physical discomfort or pain', 'Social withdrawal', 'Financial stress', 'Other'])}</div>`,
+    ok: () => A.feelings.length || (A.other_symptoms || '').trim() },
+  { title: 'Your Goals', sub: 'Choose up to 3', body: () => `
+      <div class="q"><div class="ql">What would you most love to improve about your health?</div>${multi('goals', ['Consistent energy throughout the day', 'Better control over cravings', 'Lose stubborn body fat', 'Feel confident in my body again', 'Improve long-term health', 'Be healthier for my family'], 3)}</div>
+      <div class="q"><label>Other goal (please specify)</label><input data-i="other_goal" placeholder="Describe your other health goal..." value="${esc(A.other_goal || '')}"></div>
+      <div class="q"><div class="ql">On a scale of 1–10, how ready are you to make this change?</div>
+        <div class="scale-labels"><span>Not ready</span><span>Somewhat</span><span>All in!</span></div>
+        <div class="scale">${[1,2,3,4,5,6,7,8,9,10].map((n) => `<button type="button" class="opt ${A.readiness === n ? 'on' : ''}" data-r="${n}">${n}</button>`).join('')}</div></div>`,
+    ok: () => (A.goals.length || (A.other_goal || '').trim()) && A.readiness },
+];
+
+function intro() {
+  $('#app').innerHTML = `<div style="text-align:center;padding:24px 0">
+    <div class="icon-chip" style="margin:0 auto 22px">S</div>
+    <h1 style="font-size:32px;margin-bottom:12px">My Metabolic Scan</h1>
+    <p style="color:var(--muted);line-height:1.6;margin:0">Learn your metabolic age, visceral fat, body fat percentage, and health trajectory.</p>
+    <div class="chips"><span class="chip">Metabolic Age</span><span class="chip">Fat Burn Efficiency</span><span class="chip">Visceral Fat Risk</span><span class="chip">Body Composition</span></div>
+    <button class="btn block plain" onclick="step=1;render()">Start my scan</button>
+    <p class="small-print" style="margin-top:12px">Takes less than 3 minutes · 100% free</p></div>`;
+}
+
+function render() {
+  if (step === 0) return intro();
+  if (step > STEPS.length) return contact();
+  const s = STEPS[step - 1], pct = Math.round((step / STEPS.length) * 100);
+  $('#app').innerHTML = `<div class="step">
+    <div class="progress-top"><span>Step ${step} of ${STEPS.length}</span><span>${pct}%</span></div>
+    <div class="bar"><span style="width:${pct}%"></span></div>
+    <div class="icon-chip">${ICONS[step - 1]}</div><h2>${s.title}</h2><p class="sub">${s.sub}</p>
+    ${s.body()}
+    <p class="note err" id="hint"></p>
+    <div class="nav-btns ${step === 1 ? 'solo' : ''}">
+      ${step > 1 ? '<button class="btn ghost plain" id="back">Back</button>' : ''}
+      <button class="btn plain" id="next">Continue →</button></div></div>`;
+  wire();
+  window.scrollTo(0, 0);
+}
+
+function refresh() {
+  const s = STEPS[step - 1];
+  $('#next').disabled = !s.ok();
+  $('#hint').textContent = s.hint ? s.hint() : '';
+}
+
+function wire() {
+  document.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { A[b.dataset.k] = b.dataset.v; rerenderKeepScroll(); });
+  document.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => {
+    const k = b.dataset.m, v = b.dataset.v, max = +b.dataset.max || 99;
+    let arr = A[k];
+    if (arr.includes(v)) arr = arr.filter((x) => x !== v);
+    else if (v === 'None of the above') arr = [v];
+    else { arr = arr.filter((x) => x !== 'None of the above'); if (arr.length < max) arr.push(v); }
+    A[k] = arr; rerenderKeepScroll();
+  });
+  document.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { A.readiness = +b.dataset.r; rerenderKeepScroll(); });
+  document.querySelectorAll('[data-i]').forEach((i) => i.oninput = () => { A[i.dataset.i] = i.value; refresh(); });
+  const t = $('#waist-toggle');
+  if (t) t.onclick = () => { waistMode = waistMode === 'enter' ? 'estimate' : 'enter'; if (waistMode === 'enter') delete A.waist_range; else delete A.waist_in; rerenderKeepScroll(); };
+  const back = $('#back'); if (back) back.onclick = () => { step--; render(); };
+  $('#next').onclick = () => { step++; render(); };
+  refresh();
+}
+function rerenderKeepScroll() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+
+function contact() {
+  const pick = (k, opts) => `<div class="opts">${opts.map((o) => `<button type="button" class="opt ${C[k] === o ? 'on' : ''}" data-c="${k}" data-v="${o}">${o}</button>`).join('')}</div>`;
+  $('#app').innerHTML = `<div class="step">
+    <h2 style="margin-top:0">Your results are ready</h2>
+    <p class="sub">Enter your details to see your report and enter the raffle</p>
+    <div class="q"><label>Full Name</label><input data-ci="full_name" placeholder="First and Last Name" value="${esc(C.full_name || '')}" autocomplete="name"></div>
+    <div class="q"><label>Email</label><input data-ci="email" type="email" placeholder="your@email.com" value="${esc(C.email || '')}" autocomplete="email"></div>
+    <div class="q"><label>Phone Number</label><input data-ci="phone" type="tel" placeholder="(555) 000-0000" value="${esc(C.phone || '')}" autocomplete="tel"></div>
+    <div class="q"><div class="ql">Who invited you?</div>${pick('invited_by', ['Lindsey', 'Jen', 'Ashley', 'Other'])}
+      ${C.invited_by === 'Other' ? `<input data-ci="invited_other" placeholder="Who invited you?" style="margin-top:10px" value="${esc(C.invited_other || '')}">` : ''}</div>
+    <div class="q"><div class="ql">Preferred Contact Method</div>${pick('contact_pref', ['Text', 'Email'])}</div>
+    <div class="opts one" style="margin-bottom:14px"><button type="button" class="opt ${C.consent ? 'on' : ''}" id="consent">It's OK for San Diego Wellness Collective and the person who invited me to follow up about my results.</button></div>
+    <p class="small-print">Your information is secure and will never be shared without your consent.</p>
+    <p class="note err" id="hint"></p>
+    <div class="nav-btns"><button class="btn ghost plain" id="back">Back</button><button class="btn plain" id="go">See My Results</button></div></div>`;
+  const ok = () => (C.full_name || '').trim().includes(' ') && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(C.email || '') && (C.phone || '').replace(/\D/g, '').length >= 10 && C.invited_by && C.contact_pref;
+  const upd = () => { $('#go').disabled = !ok(); };
+  document.querySelectorAll('[data-ci]').forEach((i) => i.oninput = () => { C[i.dataset.ci] = i.value; upd(); });
+  document.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { C[b.dataset.c] = b.dataset.v; const y = scrollY; contact(); scrollTo(0, y); });
+  $('#consent').onclick = () => { C.consent = !C.consent; const y = scrollY; contact(); scrollTo(0, y); };
+  $('#back').onclick = () => { step = STEPS.length; render(); };
+  $('#go').onclick = submit;
+  upd();
+}
+
+async function submit() {
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Calculating…';
+  const answers = { ...A, age: +A.age, height_ft: +A.height_ft, height_in: +(A.height_in || 0), weight_lb: +A.weight_lb };
+  if (A.waist_in) answers.waist_in = +A.waist_in;
+  try {
+    const r = await fetch('/api/scan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answers, contact: C }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+    location.href = `/report?t=${d.token}&new=1`;
+  } catch (e) { $('#hint').textContent = e.message; btn.disabled = false; btn.textContent = 'See My Results'; }
+}
+
+render();
+</script>
+</body>
+</html>

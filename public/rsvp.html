@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your RSVP | San Diego Wellness Collective</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main class="page"><div class="card" style="text-align:center" id="app"><p class="empty">Loading…</p></div></main>
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const id = new URLSearchParams(location.search).get('id');
+const app = document.getElementById('app');
+const home = '<p style="margin-top:22px"><a href="/">Back to homepage</a></p>';
+const brand = '<div style="font-family:var(--serif);font-size:20px;margin-bottom:18px">SD Wellness Collective</div>';
+async function load() {
+  if (!id) { app.innerHTML = brand + '<p>No RSVP ID provided. Please use the link from your confirmation email.</p>' + home; return; }
+  const r = await fetch('/api/rsvp?id=' + encodeURIComponent(id));
+  if (!r.ok) { app.innerHTML = brand + '<p>We couldn\u2019t find that RSVP. Please use the link from your confirmation email.</p>' + home; return; }
+  const { rsvp, event } = await r.json();
+  if (rsvp.status === 'cancelled') { app.innerHTML = brand + `<h2 style="font-size:26px;margin-bottom:10px">Your RSVP is cancelled</h2><p style="color:var(--muted)">You're no longer registered for <b>${esc(event.title)}</b>. Hope to see you at the next one!</p>` + home; return; }
+  app.innerHTML = brand + `<h2 style="font-size:26px;margin-bottom:10px">${esc(event.title)}</h2>
+    <p style="color:var(--muted);line-height:1.8">📅 ${esc(event.when)}<br>📍 ${esc(event.location)}</p>
+    <p>Hi ${esc(rsvp.name.split(' ')[0])}, you're registered for this event.</p>
+    <button class="btn plain block" style="margin-top:14px;background:#B4412F" id="cancel">Cancel my RSVP</button>` + home;
+  document.getElementById('cancel').onclick = async () => {
+    if (!confirm('Cancel your spot at ' + event.title + '?')) return;
+    await fetch('/api/rsvp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'cancel', id }) });
+    load();
+  };
+}
+load();
+</script>
+</body>
+</html>
