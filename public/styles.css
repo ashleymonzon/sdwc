@@ -40,6 +40,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; margin: 0; }
 /* Sections */
 section.block { padding: 110px 24px; text-align: center; }
 section.block h2 { font-size: clamp(32px, 4vw, 46px); line-height: 1.2; margin-bottom: 26px; }
+section.block h2 em { font-style: italic; }
 section.block p.lead { max-width: 640px; margin: 0 auto; font-size: 17px; line-height: 1.8; color: var(--muted); }
 .divider { width: 120px; height: 1px; background: var(--sage); margin: 0 auto 26px; }
 #events { background: #fff; }
