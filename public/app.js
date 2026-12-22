@@ -7,14 +7,21 @@ const fmt = (iso) => {
 };
 $('#yr').textContent = new Date().getFullYear();
 
-let EVENTS = [];
+let EVENTS = [], PAST = [];
+const shortDate = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', year: 'numeric' }).format(new Date(iso));
 
 async function loadEvents() {
   try {
     const r = await fetch('/api/events');
-    const { events } = await r.json();
-    EVENTS = events || [];
+    const d = await r.json();
+    EVENTS = d.events || []; PAST = d.past || [];
   } catch { EVENTS = []; }
+  if (PAST.length) {
+    $('#past').style.display = '';
+    $('#past-list').innerHTML = PAST.map((e) => `<figure class="past-card">
+      <div class="img">${e.image_url ? `<img src="${esc(e.image_url)}" alt="" loading="lazy">` : ''}</div>
+      <figcaption><b>${esc(e.title)}</b><span>${esc(shortDate(e.starts_at))}</span></figcaption></figure>`).join('');
+  }
   const box = $('#event-list');
   if (!EVENTS.length) { box.innerHTML = '<p class="empty">No upcoming events right now — check back soon.</p>'; return; }
   box.innerHTML = `<div class="events-grid">${EVENTS.map((e) => `

@@ -54,6 +54,7 @@
 <body>
 <div id="root"></div>
 <script type="module">
+import { parseCSV } from '/admin/csv.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get: () => { try { return localStorage.getItem('sdwc_admin'); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem('sdwc_admin', v) : localStorage.removeItem('sdwc_admin'); } catch {} } };
@@ -354,6 +355,10 @@ async function viewSettings() {
       <p class="small-print" style="margin:0 0 14px">Everyone here gets the "New scan" email. Separate emails with commas.</p>
       <div class="fld"><textarea id="te" rows="2">${esc(st.teamEmails)}</textarea></div>
       <button class="btn plain" id="savete">Save</button></div>
+    <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Import from Base44</h3>
+      <p class="small-print" style="margin:0 0 14px">Select all your Base44 CSV exports at once (Event, RSVP, Subscriber, ScanSubmission). Safe to run twice — nothing gets duplicated.</p>
+      <input type="file" id="imp" accept=".csv" multiple style="margin-bottom:12px">
+      <button class="btn plain" id="doimp">Import</button><div id="implog" class="small-print" style="margin-top:12px;line-height:1.7"></div></div>
     <div class="card" style="max-width:none"><h3 style="font-size:20px;margin-bottom:14px">Change password</h3>
       <div class="fld"><input id="npw" type="password" minlength="8" placeholder="New password (8+ characters)" autocomplete="new-password"></div>
       <button class="btn plain" id="savepw">Update password</button></div>
@@ -361,6 +366,28 @@ async function viewSettings() {
   const done = (m, err) => { $('#snote').className = err ? 'note err' : 'note'; $('#snote').textContent = m; };
   $('#saverk').onclick = async () => { try { await api('saveSettings', { resendKey: $('#rk').value }); viewSettings(); } catch (e) { done(e.message, true); } };
   $('#savete').onclick = async () => { try { await api('saveSettings', { teamEmails: $('#te').value }); done('Saved.'); } catch (e) { done(e.message, true); } };
+  $('#doimp').onclick = async () => {
+    const files = [...$('#imp').files]; const log = (m) => { $('#implog').innerHTML += esc(m) + '<br>'; };
+    if (!files.length) return log('Choose your CSV files first.');
+    $('#doimp').disabled = true; $('#implog').innerHTML = '';
+    const data = {};
+    for (const f of files) {
+      const rows = parseCSV(await f.text()), cols = Object.keys(rows[0] || {});
+      const kind = cols.includes('date_time') ? 'events' : cols.includes('event_id') ? 'rsvps' : cols.includes('health_score') ? 'scans' : cols.includes('first_name') ? 'subscribers' : null;
+      if (!kind) { log(`Skipped ${f.name} (not recognized)`); continue; }
+      data[kind] = rows; log(`Read ${rows.length} ${kind} from ${f.name}`);
+    }
+    try {
+      const r = await api('importBase44', data);
+      log(`Imported: ${r.imported.events} events, ${r.imported.rsvps} RSVPs, ${r.imported.subscribers} subscribers, ${r.imported.scans} scans.`);
+      for (const [i, id] of r.imageEvents.entries()) {
+        try { await api('copyEventImage', { id }); log(`Copied photo ${i + 1} of ${r.imageEvents.length}`); }
+        catch (e) { log(`Photo ${i + 1}: ${e.message}`); }
+      }
+      log('✅ Done!');
+    } catch (e) { log('Error: ' + e.message); }
+    $('#doimp').disabled = false;
+  };
   $('#savepw').onclick = async () => { try { await auth('changePassword', { password: $('#npw').value }); $('#npw').value = ''; done('Password updated.'); } catch (e) { done(e.message, true); } };
 }
 

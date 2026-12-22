@@ -4,6 +4,7 @@ import { adminFromRequest } from '../../lib/auth.mjs';
 import { sendBatch, teamEmails, resendKey } from '../../lib/email.mjs';
 import { setSetting } from '../../lib/settings.mjs';
 import { inviterLabel } from '../../lib/scan-email.mjs';
+import { computeResults } from '../../lib/scoring.mjs';
 
 const nul = (v) => (v === '' || v === undefined ? null : v);
 
@@ -33,7 +34,7 @@ const actions = {
     const bytes = Buffer.from(b.base64, 'base64');
     if (bytes.length > 4.5e6) throw new Error('Image is too large.');
     const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-    await getStore('event-images').set(key, bytes);
+    await getStore('event-images').set(key, bytes, { metadata: { type: 'image/jpeg' } });
     return { url: `/api/image?k=${key}` };
   },
 
@@ -139,6 +140,80 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
     const pick = pool[Math.floor(Math.random() * pool.length)];
     await q(`INSERT INTO raffle_draws (event_id, scan_id, prize) VALUES ($1, $2, $3)`, [b.eventId, pick.id, b.prize || null]);
     return { winner: pick.full_name };
+  },
+
+  // ---- One-time import from Base44 CSV exports ----
+  async importBase44(b) {
+    const ts = (v) => (v ? (/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : v + 'Z') : null);
+    const arr = (v) => { try { const x = JSON.parse(v || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
+    const yes = (v) => String(v).toLowerCase() === 'true';
+    const n = { events: 0, rsvps: 0, subscribers: 0, scans: 0 };
+    const evMap = {};
+    for (const e of b.events || []) {
+      if (!e.id || !e.title || !e.date_time) continue;
+      const row = await one(
+        `INSERT INTO events (legacy_id, title, description, starts_at, location, image_url, cost, payment_url, email_address, email_notes, status, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12::timestamptz, now()))
+         ON CONFLICT (legacy_id) DO UPDATE SET title = EXCLUDED.title RETURNING id, (xmax = 0) AS inserted`,
+        [e.id, e.title, e.description || null, e.date_time, e.location || '—', e.image_url || null, e.cost || null, e.payment_url || null,
+          e.email_address || null, e.email_notes || null, ['published', 'pending', 'denied'].includes(e.status) ? e.status : 'published', ts(e.created_date)]);
+      evMap[e.id] = row.id; if (row.inserted) n.events++;
+    }
+    const known = await q(`SELECT id, legacy_id FROM events WHERE legacy_id IS NOT NULL`);
+    known.forEach((r) => { evMap[r.legacy_id] ||= r.id; });
+    for (const r of b.rsvps || []) {
+      const evId = evMap[r.event_id];
+      if (!evId || !r.email) continue;
+      const row = await one(
+        `INSERT INTO rsvps (legacy_id, event_id, name, email, phone, wants_reminders, created_at, reminded_at)
+         VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::timestamptz, now()), CASE WHEN (SELECT starts_at FROM events WHERE id = $2) < now() THEN now() END)
+         ON CONFLICT DO NOTHING RETURNING id`,
+        [r.id, evId, (r.name || '').trim() || r.email, r.email.trim().toLowerCase(), r.phone || null, yes(r.email_opt_in), ts(r.created_date)]);
+      if (row) n.rsvps++;
+    }
+    for (const s of b.subscribers || []) {
+      if (!s.email) continue;
+      const row = await one(
+        `INSERT INTO subscribers (legacy_id, first_name, email, source, created_at) VALUES ($1,$2,$3,'base44',COALESCE($4::timestamptz, now()))
+         ON CONFLICT (email) DO NOTHING RETURNING id`,
+        [s.id, (s.first_name || '').trim().split(' ')[0] || null, s.email.trim().toLowerCase(), ts(s.created_date)]);
+      if (row) n.subscribers++;
+    }
+    for (const s of b.scans || []) {
+      if (!s.id || !s.full_name) continue;
+      const a = {
+        sex: s.sex, age: +s.age, height_ft: +s.height_ft, height_in: +s.height_in || 0, weight_lb: +s.weight_lbs,
+        waist_in: +s.waist_in || null, waist_estimated: yes(s.waist_estimated),
+        crashes: s.energy_crashes, hungry: s.hungry_again, cravings: s.cravings, shaky: s.shaky_skip_meal,
+        exercise: s.exercise_days, sleep: s.sleep_quality, gain_first: s.weight_gain_area,
+        vision: s.vision_ideal, why: s.vision_why, feelings: arr(s.feelings), other_symptoms: s.feelings_other || '',
+        impact: arr(s.life_impact), goals: arr(s.goals), other_goal: s.goal_other || '', readiness: +s.readiness || null,
+      };
+      let results = null;
+      try { results = computeResults(a); } catch { results = null; }
+      const row = await one(
+        `INSERT INTO scans (legacy_id, event_id, kind, full_name, email, phone, invited_by, invited_other, contact_pref, consent, answers, results, created_at)
+         VALUES ($1,$2,'scan',$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12::timestamptz, now())) ON CONFLICT DO NOTHING RETURNING id`,
+        [s.id, evMap[s.event] || null, s.full_name.trim(), (s.email || '').trim().toLowerCase() || null, s.phone || null,
+          s.invited_by || null, s.invited_by_other_name || null, s.preferred_contact || null, yes(s.follow_up_consent),
+          JSON.stringify(a), JSON.stringify(results), ts(s.created_date)]);
+      if (row) n.scans++;
+    }
+    const needImages = await q(`SELECT id FROM events WHERE image_url LIKE 'http%' AND image_url NOT LIKE '%netlify%'`);
+    return { imported: n, imageEvents: needImages.map((r) => r.id) };
+  },
+
+  // Copy one event's photo off Base44 into this site's storage
+  async copyEventImage(b) {
+    const ev = await one(`SELECT id, image_url FROM events WHERE id = $1`, [b.id]);
+    if (!ev?.image_url || !/^https?:/.test(ev.image_url)) return { ok: true };
+    const r = await fetch(ev.image_url);
+    if (!r.ok) throw new Error(`Couldn't download image (${r.status})`);
+    const type = r.headers.get('content-type') || 'image/jpeg';
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await getStore('event-images').set(key, await r.arrayBuffer(), { metadata: { type } });
+    await q(`UPDATE events SET image_url = $1 WHERE id = $2`, [`/api/image?k=${key}`, ev.id]);
+    return { ok: true };
   },
 
   // ---- Settings ----
