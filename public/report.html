@@ -31,26 +31,39 @@
   .banner { background: var(--sage-soft); color: var(--sage); border-radius: 12px; padding: 12px 16px; font-size: 14px; margin-bottom: 14px; text-align: center; }
   .disclaimer { font-size: 11px; color: #888; text-align: center; margin-top: 18px; line-height: 1.5; }
   /* One-page PDF layout (only used when printing / saving as PDF) */
-  #pdf { position: absolute; left: -10000px; top: 0; width: 7.7in; background: #fff; color: #333; font: 9pt/1.4 Helvetica, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  #pdf h1 { font: 700 19pt Helvetica, Arial, sans-serif; color: #222; margin: 0; }
-  #pdf .subt { color: #777; font-size: 8.5pt; margin: 2px 0 8px; padding-bottom: 8px; border-bottom: 1px solid #ddd; }
-  #pdf h3 { font: 700 10.5pt Helvetica, Arial, sans-serif; color: #222; margin: 0 0 4px; }
-  #pdf .box { border: 1px solid #ddd; border-radius: 8px; padding: 8px 11px; }
-  #pdf .contact { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; font-size: 8.5pt; line-height: 1.55; }
-  #pdf .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
-  #pdf .stat { background: #F2F1EF; border-radius: 6px; padding: 6px 10px; font-size: 7.5pt; color: #777; }
-  #pdf .stat b { font-size: 12pt; color: #222; margin-left: 4px; }
-  #pdf .bar { height: 5px; background: #EAE6DE; border-radius: 5px; margin: 3px 0 4px; overflow: hidden; }
-  #pdf .bar span { display: block; height: 100%; background: #3E5C46; }
-  #pdf .muted { color: #6b7280; }
+  #pdf { position: absolute; left: -10000px; top: 0; width: 7.7in; background: #fff; color: #3a3a3a; font: 8.6pt/1.45 Inter, Helvetica, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #pdf .hd { text-align: center; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+  #pdf .hd .brand { font-size: 7pt; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); }
+  #pdf .hd h1 { font: 400 22pt 'Playfair Display', Georgia, serif; margin: 3px 0 2px; color: #222; }
+  #pdf .hd .who { font-size: 8.5pt; color: #555; }
+  #pdf .pc { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; break-inside: avoid; }
+  #pdf h3 { font: 400 11.5pt 'Playfair Display', Georgia, serif; color: #222; margin: 0 0 5px; }
+  #pdf .top { display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px; margin-bottom: 8px; }
+  #pdf .gauges { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; align-items: center; }
+  #pdf .gauge svg { width: 76px; height: 76px; }
+  #pdf .gauge .lbl { font-size: 6.5pt; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+  #pdf .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #pdf .tile { border-radius: 9px; padding: 7px 10px; }
+  #pdf .tile .k { font-size: 6.5pt; letter-spacing: .14em; text-transform: uppercase; color: #6b6b6b; }
+  #pdf .tile .v { font: 400 14pt 'Playfair Display', Georgia, serif; margin: 2px 0 0; }
+  #pdf .tile .s { font-size: 7pt; color: #6b6b6b; }
+  #pdf .pill { display: inline-block; font-size: 8pt; padding: 2px 9px; border-radius: 999px; margin: 3px 0 1px; font-weight: 600; }
+  #pdf .bar { height: 5px; background: var(--tan); border-radius: 5px; margin: 2px 0 5px; overflow: hidden; }
+  #pdf .bar span { display: block; height: 100%; background: var(--sage); }
+  #pdf .muted { color: #6b6b6b; }
   #pdf ul { margin: 2px 0 3px; padding-left: 15px; } #pdf li { margin: 0; }
   #pdf p { margin: 0 0 3px; }
-  #pdf .cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
-  #pdf .sec { margin-top: 9px; }
-  #pdf .answers { columns: 2; column-gap: 18px; font-size: 8pt; line-height: 1.45; }
+  #pdf .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  #pdf .stack { display: grid; gap: 8px; align-content: start; }
+  #pdf .vision { background: #EEF2EC; border-color: #D5DFD2; margin-bottom: 8px; }
+  #pdf .vision .vq { font: italic 400 12pt/1.4 'Playfair Display', Georgia, serif; color: #2f3b2f; }
+  #pdf .gauges { grid-template-columns: repeat(4, 1fr) !important; }
+  #pdf .gauge svg { width: 66px !important; height: 66px !important; }
+  #pdf .told { background: #FFFBEA; border-color: #F3EBC8; }
+  #pdf .prio { color: var(--sage); font-weight: 600; margin-bottom: 2px; }
+  #pdf .answers { columns: 2; column-gap: 16px; font-size: 7.6pt; line-height: 1.5; color: #444; }
   #pdf .answers div { break-inside: avoid; }
-  #pdf .prio { color: #3E5C46; font-weight: 700; margin-bottom: 2px; }
-  #pdf .foot { color: #8a8fa3; font-size: 7pt; margin-top: 10px; padding-top: 6px; border-top: 1px solid #eee; }
+  #pdf .foot { color: #8a8a8a; font-size: 6.8pt; text-align: center; margin-top: 8px; }
   @page { size: letter; margin: 0.4in; }
   @media print {
     body { background: #fff; }
@@ -130,41 +143,45 @@ async function load() {
     <p class="disclaimer">This metabolic scan provides estimated health indicators based on self-reported answers and is not a medical diagnosis.</p>
     <p class="no-print" style="text-align:center;margin-top:18px"><a href="/">Back to San Diego Wellness Collective</a></p>`;
 
-  // ----- One-page PDF version -----
+  // ----- One-page PDF version (report-card look) -----
   const li = (a) => `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const dateOnly = String(d.submitted).split(',').slice(0, 2).join(',');
   document.getElementById('pdf').innerHTML = `
-    <h1>${team ? 'Metabolic Report' : 'Your Metabolic Report'}</h1>
-    <div class="subt">${esc(team ? d.name : first + "'s personalized analysis")} · San Diego Wellness Collective</div>
-    <div class="box"><h3>Contact</h3><div class="contact">
-      <div><b>${esc(d.name)}</b><br>Phone: ${esc(d.phone || '—')} (prefers ${esc(d.contact_pref || '—')})<br>Email: ${esc(d.email)}</div>
-      <div>Invited by: ${esc(d.invited)}<br>Readiness: ${esc(d.readiness)}/10<br>Submitted: ${esc(d.submitted)}</div></div></div>
-    <div class="stats">
-      <div class="stat">Health score <b>${R.healthScore}/100</b></div>
-      <div class="stat">Metabolic age <b>${R.metabolicAge}</b> (actual ${R.actualAge})</div>
-      <div class="stat">Est. body fat <b>${R.bodyFatRange[0]}%–${R.bodyFatRange[1]}%</b></div>
-      <div class="stat">Visceral fat <b>${esc(R.visceral)}</b></div>
-      <div class="stat">Fat burn <b>${R.fatBurn}/10</b></div>
-      <div class="stat">BMR <b>${R.bmr.toLocaleString()} cal</b></div>
+    <div class="hd"><div class="brand">San Diego Wellness Collective</div>
+      <h1>Metabolic Report</h1>
+      <div class="who"><b>${esc(d.name)}</b> · ${esc(dateOnly)}${team ? ` · Invited by ${esc(d.invited)}` : ''}</div></div>
+    <div class="pc vision"><h3>${team ? 'Their Vision' : 'Your Vision'}</h3>
+      <div class="vq">“${esc(d.vision || '—')}”</div>
+      <p style="margin:4px 0 0"><b>Why it matters:</b> ${esc(d.why || '—')}</p></div>
+    <div class="top">
+      <div class="pc gauges">
+        ${ring(R.healthScore, 100, 'Health score', { main: R.healthScore, sub: 'of 100' }, scoreColor(R.healthScore))}
+        ${ring(R.bodyFat, 50, 'Body fat', { main: R.bodyFat + '%' }, '#B4412F')}
+        ${ring(R.fatBurn, 10, 'Fat burn', { main: R.fatBurn, sub: 'of 10' }, scoreColor(R.fatBurn * 10))}
+        ${ring(+d.readiness || 0, 10, 'Readiness', { main: d.readiness ?? '—', sub: 'of 10' }, '#4A5E4A')}
+      </div>
+      <div class="tiles">
+        <div class="tile" style="background:#FDF8EC"><div class="k">Metabolic age</div><div class="v" style="color:#B4412F">${R.metabolicAge}</div><div class="s">Actual age: ${R.actualAge}</div></div>
+        <div class="tile" style="background:#EEF7F0"><div class="k">Visceral fat</div><span class="pill" style="background:${visColor[0]};color:${visColor[1]}">${esc(R.visceral)}</span><div class="s">Waist-to-height ${R.whtr}</div></div>
+        <div class="tile" style="background:#EDF3FB"><div class="k">BMR</div><div class="v" style="color:#2F5BA8">${R.bmr.toLocaleString()} cal</div><div class="s">Basal metabolic rate</div></div>
+        <div class="tile" style="background:#F3EFFB"><div class="k">Est. body fat</div><div class="v" style="color:#6A3FB5">${R.bodyFatRange[0]}–${R.bodyFatRange[1]}%</div><div class="s">Based on height and waist</div></div>
+      </div>
     </div>
-    <div style="display:flex;justify-content:space-between"><h3>Fat Burn Efficiency</h3><h3>${R.fatBurn}/10</h3></div>
-    <div class="bar"><span style="width:${R.fatBurn * 10}%"></span></div>
-    <p class="muted">${esc(R.fatBurnText)}</p>
+    <div class="pc"><div style="display:flex;justify-content:space-between"><h3>Fat Burn Efficiency</h3><span style="font-family:'Playfair Display',Georgia,serif">${R.fatBurn}/10</span></div>
+      <div class="bar"><span style="width:${R.fatBurn * 10}%"></span></div><p class="muted" style="margin:0">${esc(R.fatBurnText)}</p></div>
     <div class="cols">
-      <div>
-        <div class="sec"><h3>What You Told Us</h3>${feelings.length ? `<p>Here's what you've been noticing lately:</p>${li(feelings)}<p class="muted">These signals can show up long before more serious metabolic issues develop.</p>` : `<p>You didn't flag any of the common warning signs.</p>`}</div>
-        <div class="sec"><h3>The Metabolic Reset</h3><p>When metabolism becomes dysregulated, simply eating less rarely solves the problem. A structured metabolic reset helps:</p>
+      <div class="stack">
+        <div class="pc told"><h3>${team ? 'What They Told Us' : 'What You Told Us'}</h3>${feelings.length ? `${li(feelings)}<p class="muted" style="margin:0">These signals can show up long before more serious metabolic issues develop.</p>` : `<p style="margin:0">No common warning signs flagged.</p>`}</div>
+        <div class="pc"><h3>The Metabolic Reset</h3><p>Eating less rarely fixes a dysregulated metabolism. A structured reset helps:</p>
           ${li(['stabilize blood sugar', 'protect lean muscle', 'retrain fat metabolism', 'reduce visceral fat'])}
-          <p>When metabolism becomes synchronized again, many people experience more stable energy, reduced cravings, and improved fat metabolism. This approach is often called <b>Metabolic Synchronization</b>.</p></div>
+          <p class="muted" style="margin:0">Once metabolism is synchronized, many people feel steadier energy and fewer cravings: <b>Metabolic Synchronization</b>.</p></div>
       </div>
-      <div>
-        <div class="sec"><h3>Your Top Metabolic Priority</h3><div class="prio">${esc(R.priority.title)}</div><p>${esc(R.priority.why)}</p><p>Focusing here can help support:</p>${li(R.priority.bullets)}</div>
-        <div class="sec"><h3>Your Personalized Path Forward</h3><p>Based on your responses, if you want to <b>${esc(p.goal)}</b>${p.feeling ? ` and overcome <b>${esc(p.feeling)}</b>` : ''}, restoring metabolic balance may be the key to unlocking better energy, improved fat metabolism, and long-term health.</p>
-          <p class="muted">Improving metabolic function helps the body stabilize energy, reduce cravings, and restore efficient fat burning.</p></div>
+      <div class="stack">
+        <div class="pc"><h3>Top Metabolic Priority</h3><div class="prio">${esc(R.priority.title)}</div><p>${esc(R.priority.why)}</p><p style="margin:0">Focusing here can help support:</p>${li(R.priority.bullets)}</div>
+        <div class="pc"><h3>Personalized Path Forward</h3><p>Based on ${team ? 'their' : 'your'} responses, to <b>${esc(p.goal)}</b>${p.feeling ? ` and overcome <b>${esc(p.feeling)}</b>` : ''}, restoring metabolic balance may be the key to better energy, improved fat metabolism, and long-term health.</p></div>
       </div>
     </div>
-    <div class="sec"><h3>All Answers</h3><div class="answers">${d.answers.map(([k, v]) => `<div>${esc(k)}: ${esc(v)}</div>`).join('')}</div></div>
-    <div class="sec"><h3>${team ? 'Their Vision' : 'Your Vision'}</h3>
-      <p><b>Where ${team ? "they'd" : "you'd"} like to be:</b> ${esc(d.vision || '—')}</p><p><b>Why it matters:</b> ${esc(d.why || '—')}</p></div>
+    <div class="pc" style="margin-top:8px"><h3>All Answers</h3><div class="answers">${d.answers.map(([k, v]) => `<div>${esc(k)}: ${esc(v)}</div>`).join('')}</div></div>
     <div class="foot">This metabolic scan provides estimated health indicators based on self-reported answers and is not a medical diagnosis.</div>`;
 }
 
