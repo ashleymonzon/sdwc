@@ -65,7 +65,8 @@ async function load() {
   document.title = `${d.name} — Metabolic Report`;
   document.getElementById('app').innerHTML = `
     ${q.get('new') ? `<div class="banner no-print">A copy of your report was sent to ${esc(d.email)}.</div>` : ''}
-    <button class="btn ghost plain block no-print" style="padding:11px;margin-bottom:14px" onclick="print()">⤓ Download PDF</button>
+    <button class="btn ghost plain block no-print" style="padding:11px;margin-bottom:6px" onclick="print()">⤓ Download PDF</button>
+    <p class="small-print no-print" style="text-align:center;margin:0 0 14px">In the print window, choose <b>Save as PDF</b>. On a phone, tap Share → Save to Files.</p>
     <div style="text-align:center;margin-bottom:16px"><h1 style="font-size:28px">${team ? 'Metabolic Report' : 'Your Metabolic Report'}</h1>
       <div class="small-print" style="margin-top:4px">${esc(team ? d.name : first + "'s personalized analysis")} · San Diego Wellness Collective</div></div>
     ${team ? `<div class="r-card contact"><h3>Contact</h3>
@@ -107,7 +108,9 @@ async function load() {
     <p class="disclaimer">This metabolic scan provides estimated health indicators based on self-reported answers and is not a medical diagnosis.</p>
     <p class="no-print" style="text-align:center;margin-top:18px"><a href="/">Back to San Diego Wellness Collective</a></p>`;
 }
-load();
+load().then(() => {
+  if (q.get('pdf')) setTimeout(() => print(), 600);   // opens "Save as PDF" right away
+});
 </script>
 </body>
 </html>

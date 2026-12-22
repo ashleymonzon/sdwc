@@ -38,7 +38,24 @@ const actions = {
   },
 
   async eventRsvps(b) {
-    return { rsvps: await q(`SELECT name, email, phone, status, created_at FROM rsvps WHERE event_id = $1 ORDER BY created_at`, [b.id]) };
+    const ev = await one(`SELECT id, title, starts_at FROM events WHERE id = $1`, [b.id]);
+    const rows = await q(`SELECT id, name, email, phone, status, created_at FROM rsvps WHERE event_id = $1 ORDER BY created_at DESC`, [b.id]);
+    return { event: ev && { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at) }, rsvps: rows.map((r) => ({ ...r, when: fmtStamp(r.created_at) })) };
+  },
+
+  async deleteRsvp(b) { await q(`DELETE FROM rsvps WHERE id = $1`, [b.id]); return { ok: true }; },
+
+  async setEventStatus(b) {
+    if (!['published', 'pending', 'denied'].includes(b.status)) throw new Error('Bad status');
+    await q(`UPDATE events SET status = $1 WHERE id = $2`, [b.status, b.id]);
+    return { ok: true };
+  },
+
+  async audiences() {
+    const subs = await one(`SELECT count(*)::int AS n FROM subscribers`);
+    const evs = await q(`SELECT e.id, e.title, e.starts_at, (SELECT count(*)::int FROM rsvps r WHERE r.event_id = e.id AND r.status = 'going') AS going
+      FROM events e ORDER BY starts_at DESC LIMIT 60`);
+    return { subscribers: subs.n, events: evs.map((e) => ({ id: e.id, label: `${e.title} — ${fmtEventDate(e.starts_at)}`, going: e.going })) };
   },
 
   async listSubscribers() {
@@ -53,27 +70,35 @@ const actions = {
   },
 
   async sendAnnouncement(b) {
+    const toEvent = !!b.eventId;
     const { events } = await actions.upcomingPublished();
-    if (!events.length) throw new Error('There are no upcoming published events to announce.');
-    const subs = await q(`SELECT first_name, email, unsub_token FROM subscribers`);
+    const includeEvents = toEvent ? !!b.includeEvents : true;
+    if (!toEvent && !events.length) throw new Error('There are no upcoming published events to announce.');
+    if (toEvent && !(b.intro || '').trim()) throw new Error('Write a message first.');
+    const people = toEvent
+      ? await q(`SELECT DISTINCT ON (r.email) split_part(r.name, ' ', 1) AS first_name, r.email, s.unsub_token
+                 FROM rsvps r LEFT JOIN subscribers s ON s.email = r.email
+                 WHERE r.event_id = $1 AND r.status = 'going'`, [b.eventId])
+      : await q(`SELECT first_name, email, unsub_token FROM subscribers`);
+    if (!people.length) throw new Error(toEvent ? 'No one is registered for that event yet.' : 'There are no subscribers yet.');
     const site = siteUrl();
-    const list = events.map((e) => `<div style="border-top:1px solid #E8E2D6;padding:14px 0">
+    const list = includeEvents && events.length ? `<p style="font-size:15px;margin:22px 0 4px"><b>Coming up:</b></p>` + events.map((e) => `<div style="border-top:1px solid #E8E2D6;padding:14px 0">
 <div style="font-family:Georgia,serif;font-size:19px">${esc(e.title)}</div>
-<div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.when)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div></div>`).join('');
+<div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.when)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div></div>`).join('') +
+      `<p style="margin:24px 0"><a href="${site}/#events" style="display:inline-block;background:#4A5E4A;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-size:14px;font-weight:600">RSVP on our site</a></p>` : '';
     const intro = esc(b.intro || '').replace(/\n/g, '<br>');
-    await sendBatch(subs.map((s) => ({
+    await sendBatch(people.map((s) => ({
       to: s.email,
       subject: b.subject || 'Upcoming gatherings — San Diego Wellness Collective',
       html: `<!doctype html><html><body style="margin:0;background:#fff;font-family:Helvetica,Arial,sans-serif;color:#2B2B2B">
 <div style="max-width:560px;margin:0 auto;padding:40px 24px">
 <h1 style="font-family:Georgia,'Times New Roman',serif;font-size:28px;margin:0 0 16px">Hi${s.first_name ? ' ' + esc(s.first_name) : ''}!</h1>
 <p style="font-size:16px;line-height:1.6">${intro}</p>${list}
-<p style="margin:24px 0"><a href="${site}/#events" style="display:inline-block;background:#4A5E4A;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-size:14px;font-weight:600">RSVP on our site</a></p>
-<p style="font-size:15px">See you soon!<br>San Diego Wellness Collective</p>
-<p style="font-size:12px;color:#888;text-align:center;margin-top:32px"><a href="${site}/api/subscribe?unsub=${s.unsub_token}" style="color:#888">Unsubscribe</a></p>
+<p style="font-size:15px;margin-top:22px">See you soon!<br>San Diego Wellness Collective</p>
+${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-top:32px"><a href="${site}/api/subscribe?unsub=${s.unsub_token}" style="color:#888">Unsubscribe</a></p>` : ''}
 </div></body></html>`,
     })));
-    return { sent: subs.length };
+    return { sent: people.length };
   },
 
   // ---- Scan entries & raffle ----
