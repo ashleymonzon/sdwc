@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan reports | San Diego Wellness Collective</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/report-card.css">
+<style>
+  body { background: #EDEAE4; }
+  .bar-top { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); padding: 14px 20px; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .bar-top h1 { font-size: 20px; }
+  .sheet { background: #fff; width: 8.5in; min-height: 11in; padding: 0.4in; margin: 20px auto; box-shadow: 0 4px 20px rgba(0,0,0,.08); }
+  @page { size: letter; margin: 0.4in; }
+  @media print {
+    body { background: #fff; }
+    .bar-top { display: none; }
+    .sheet { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; break-after: page; }
+    .sheet:last-child { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="bar-top"><div><h1 id="ttl">Scan reports</h1><div class="small-print" id="sub">Loading…</div></div>
+  <button class="btn plain" id="go" disabled onclick="print()">⤓ Save as PDF</button></div>
+<div id="pages"></div>
+<script src="/report-card.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const tokens = (q.get('t') || '').split(',').filter((t) => /^[0-9a-f-]{36}$/i.test(t));
+const team = q.get('team') === '1';
+if (q.get('title')) { document.getElementById('ttl').textContent = q.get('title'); document.title = q.get('title') + ' | SDWC'; }
+(async () => {
+  const pages = document.getElementById('pages');
+  let n = 0;
+  for (const t of tokens) {
+    const r = await fetch('/api/scan?t=' + t);
+    if (!r.ok) continue;
+    const d = await r.json();
+    const sheet = document.createElement('div'); sheet.className = 'sheet';
+    const rc = document.createElement('div'); rc.className = 'rc'; rc.innerHTML = ReportCard.build(d, team);
+    sheet.appendChild(rc); pages.appendChild(sheet); n++;
+  }
+  if (document.fonts) await document.fonts.ready;
+  document.querySelectorAll('.rc').forEach((el) => ReportCard.fit(el));
+  document.getElementById('sub').textContent = n ? `${n} report${n === 1 ? '' : 's'}, one per page. In the print window choose "Save as PDF".` : 'No reports found.';
+  document.getElementById('go').disabled = !n;
+  if (n && q.get('print')) setTimeout(() => print(), 500);
+})();
+</script>
+</body>
+</html>

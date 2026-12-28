@@ -339,7 +339,9 @@ async function viewScans() {
         <td>${e.kind === 'scan' ? `${e.healthScore}/100 · <a href="/report?t=${e.token}&team=1" target="_blank">report</a>` : '—'}</td>
         <td><button class="x-btn" data-ds="${e.id}">Delete</button></td></tr>`).join('')}</table>`
       : '<p class="empty" style="text-align:center">No entries for this event yet.</p>'}
-    <button class="btn ghost plain block" style="margin-top:18px" id="ecsv">⤓ Export CSV</button>`;
+    <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
+      <button class="btn ghost plain" style="flex:1" id="epdf" ${list.some((e) => e.kind === 'scan') ? '' : 'disabled'}>⤓ Download PDFs${scanFilter !== 'All' ? ' for ' + esc(scanFilter) : ''} (${list.filter((e) => e.kind === 'scan').length})</button>
+      <button class="btn ghost plain" style="flex:1" id="ecsv">⤓ Export CSV</button></div>`;
   $('#evpick').onchange = (x) => { scanEventId = x.target.value || null; viewScans(); };
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { scanFilter = b.dataset.f; viewScans(); });
   if ($('#draw')) $('#draw').onclick = async () => {
@@ -348,6 +350,11 @@ async function viewScans() {
   };
   if ($('#addg')) $('#addg').onclick = async () => { await api('addCheckin', { eventId: ev.id, name: $('#guest').value }); viewScans(); };
   document.querySelectorAll('[data-ds]').forEach((b) => b.onclick = async () => { if (confirm('Delete this entry?')) { await api('deleteScan', { id: b.dataset.ds }); viewScans(); } });
+  $('#epdf').onclick = () => {
+    const toks = list.filter((e) => e.kind === 'scan').map((e) => e.token);
+    const title = `Scan reports${scanFilter !== 'All' ? ' — ' + scanFilter : ''}${ev ? ' — ' + ev.title : ''}`;
+    window.open(`/batch?team=1&title=${encodeURIComponent(title)}&t=${toks.join(',')}`, '_blank');
+  };
   $('#ecsv').onclick = () => csv('scan-entries.csv', [['Name', 'Type', 'Email', 'Phone', 'Invited by', 'Prefers', 'Follow-up OK', 'Health score', 'Metabolic age', 'Readiness', 'Submitted'],
     ...d.entries.map((e) => [e.name, e.kind, e.email, e.phone, e.inviterLabel, e.contact_pref, e.consent ? 'Yes' : 'No', e.healthScore ?? '', e.metabolicAge ?? '', e.readiness ?? '', e.submitted])]);
 }
