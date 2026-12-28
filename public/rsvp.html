@@ -23,7 +23,7 @@ async function load() {
   const { rsvp, event } = await r.json();
   if (rsvp.status === 'cancelled') { app.innerHTML = brand + `<h2 style="font-size:26px;margin-bottom:10px">Your RSVP is cancelled</h2><p style="color:var(--muted)">You're no longer registered for <b>${esc(event.title)}</b>. Hope to see you at the next one!</p>` + home; return; }
   app.innerHTML = brand + `<h2 style="font-size:26px;margin-bottom:10px">${esc(event.title)}</h2>
-    <p style="color:var(--muted);line-height:1.8">📅 ${esc(event.when)}<br>📍 ${esc(event.location)}</p>
+    <p style="color:var(--muted);line-height:1.8">📅 ${esc(event.day)}<br>⏰ ${esc(event.time)}<br>📍 ${esc(event.location)}</p>
     <p>Hi ${esc(rsvp.name.split(' ')[0])}, you're registered for this event.</p>
     <button class="btn plain block" style="margin-top:14px;background:#B4412F" id="cancel">Cancel my RSVP</button>` + home;
   document.getElementById('cancel').onclick = async () => {

@@ -359,7 +359,7 @@ async function viewEmails() {
   $('#main').innerHTML = `<h1>Emails</h1><p class="sub">Edit what people receive after they RSVP. The event details box (date, location, cost) is added automatically.</p>
     <div class="pills">${Object.entries(label).map(([k, l]) => `<button data-k="${k}" class="${k === emailKind ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="email-grid"><div>
-      <div class="tags">Tap to insert: <code data-tag="{name}">{name}</code> <code data-tag="{first_name}">{first_name}</code> <code data-tag="{event}">{event}</code> <code data-tag="{date}">{date}</code> <code data-tag="{location}">{location}</code></div>
+      <div class="tags">Tap to insert: <code data-tag="{name}">{name}</code> <code data-tag="{first_name}">{first_name}</code> <code data-tag="{event}">{event}</code> <code data-tag="{date}">{date}</code> <code data-tag="{time}">{time}</code> <code data-tag="{location}">{location}</code></div>
       <div class="fld"><label>Subject line</label><input id="e_subject"></div>
       <div class="fld"><label>Headline</label><input id="e_heading"></div>
       <div class="fld"><label>Message</label><textarea id="e_message" rows="6"></textarea><small>Press Enter for a new line. Each event's "Additional notes" still get added to the confirmation.</small></div>

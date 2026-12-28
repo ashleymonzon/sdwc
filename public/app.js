@@ -2,12 +2,14 @@ const TZ = 'America/Los_Angeles';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tfmt = (d) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(d));
-const fmt = (iso, endIso) => {
-  const day = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(iso));
-  let t = tfmt(iso);
-  if (endIso) { const e = tfmt(endIso); t = t.split(' ')[1] === e.split(' ')[1] ? `${t.split(' ')[0]} – ${e}` : `${t} – ${e}`; }
-  return `${day} · ${t}`;
+const day = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(iso));
+const trange = (iso, endIso) => {
+  const t = tfmt(iso);
+  if (!endIso) return t;
+  const e = tfmt(endIso);
+  return t.split(' ')[1] === e.split(' ')[1] ? `${t.split(' ')[0]} – ${e}` : `${t} – ${e}`;
 };
+const when = (e) => `📅 ${esc(day(e.starts_at))}<br>⏰ ${esc(trange(e.starts_at, e.ends_at))}`;
 $('#yr').textContent = new Date().getFullYear();
 
 let EVENTS = [], PAST = [];
@@ -37,7 +39,7 @@ async function loadEvents() {
       <div class="img">${e.image_url ? `<img src="${esc(e.image_url)}" alt="" loading="lazy">` : ''}</div>
       <div class="body">
         <h3>${esc(e.title)}</h3>
-        <div class="ev-meta">📅 ${esc(fmt(e.starts_at, e.ends_at))}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div>
+        <div class="ev-meta">${when(e)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div>
         ${e.description ? `<div class="ev-desc">${esc(e.description)}</div>` : ''}
         <button class="btn" onclick="openRsvp('${e.id}')">Reserve your spot</button>
       </div>
@@ -50,7 +52,7 @@ function openRsvp(id) {
   $('#rsvp-body').innerHTML = `
     <p class="eyebrow">Reserve your spot</p>
     <h2>${esc(e.title)}</h2>
-    <div class="meta">📅 ${esc(fmt(e.starts_at, e.ends_at))}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}${e.payment_url ? ` · <a href="${esc(e.payment_url)}" target="_blank" rel="noopener">Pay here</a>` : ''}` : ''}</div>
+    <div class="meta">${when(e)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}${e.payment_url ? ` · <a href="${esc(e.payment_url)}" target="_blank" rel="noopener">Pay here</a>` : ''}` : ''}</div>
     ${e.description ? `<div class="desc">${esc(e.description)}</div>` : ''}
     <form id="rsvp-form" class="uline">
       <label>Your name</label><input name="name" placeholder="Full name" required autocomplete="name">

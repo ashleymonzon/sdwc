@@ -1,5 +1,6 @@
 import { q, one, json, isEmail } from '../../lib/core.mjs';
-import { sendEmail, rsvpConfirmation, longDate } from '../../lib/email.mjs';
+import { sendEmail, rsvpConfirmation } from '../../lib/email.mjs';
+import { fmtDay, timeRange } from '../../lib/core.mjs';
 import { addSubscriber } from './subscribe.mjs';
 
 const isUuid = (s) => /^[0-9a-f-]{36}$/i.test(String(s || ''));
@@ -11,7 +12,7 @@ export default async (req) => {
     const r = await one(
       `SELECT r.name, r.status, e.title, e.starts_at, e.ends_at, e.location FROM rsvps r JOIN events e ON e.id = r.event_id WHERE r.token = $1`, [t]);
     if (!r) return json({ error: 'not_found' }, 404);
-    return json({ rsvp: { name: r.name, status: r.status }, event: { title: r.title, location: r.location, when: longDate(r.starts_at, r.ends_at) } });
+    return json({ rsvp: { name: r.name, status: r.status }, event: { title: r.title, location: r.location, day: fmtDay(r.starts_at, true), time: timeRange(r.starts_at, r.ends_at) } });
   }
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const body = await req.json();

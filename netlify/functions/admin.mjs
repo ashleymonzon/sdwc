@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs';
-import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, isoToPacificTime, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
+import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, isoToPacificTime, todaysEvent, fmtEventDate, fmtStamp, fmtDay, timeRange } from '../../lib/core.mjs';
 import { adminFromRequest } from '../../lib/auth.mjs';
 import { sendBatch, resendKey, alertEmails, ALERT_KEYS, EMAIL_DEFAULTS, emailTemplate, rsvpConfirmation, rsvpReminder, sendEmail } from '../../lib/email.mjs';
 import { setSetting, getSetting } from '../../lib/settings.mjs';
@@ -79,7 +79,7 @@ const actions = {
 
   async upcomingPublished() {
     const rows = await q(`SELECT id, title, starts_at, ends_at, location, cost FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at`);
-    return { events: rows.map((e) => ({ ...e, when: fmtEventDate(e.starts_at, e.ends_at) })) };
+    return { events: rows.map((e) => ({ ...e, when: fmtEventDate(e.starts_at, e.ends_at), day: fmtDay(e.starts_at), time: timeRange(e.starts_at, e.ends_at) })) };
   },
 
   async sendAnnouncement(b) {
@@ -97,7 +97,7 @@ const actions = {
     const site = siteUrl();
     const list = includeEvents && events.length ? `<p style="font-size:15px;margin:22px 0 4px"><b>Coming up:</b></p>` + events.map((e) => `<div style="border-top:1px solid #E8E2D6;padding:14px 0">
 <div style="font-family:Georgia,serif;font-size:19px">${esc(e.title)}</div>
-<div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.when)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div></div>`).join('') +
+<div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.day)}<br>⏰ ${esc(e.time)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div></div>`).join('') +
       `<p style="margin:24px 0"><a href="${site}/#events" style="display:inline-block;background:#4A5E4A;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-size:14px;font-weight:600">RSVP on our site</a></p>` : '';
     const intro = esc(b.intro || '').replace(/\n/g, '<br>');
     await sendBatch(people.map((s) => ({
