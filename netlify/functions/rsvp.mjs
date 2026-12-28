@@ -9,9 +9,9 @@ export default async (req) => {
     const t = new URL(req.url).searchParams.get('id');
     if (!isUuid(t)) return json({ error: 'missing' }, 400);
     const r = await one(
-      `SELECT r.name, r.status, e.title, e.starts_at, e.location FROM rsvps r JOIN events e ON e.id = r.event_id WHERE r.token = $1`, [t]);
+      `SELECT r.name, r.status, e.title, e.starts_at, e.ends_at, e.location FROM rsvps r JOIN events e ON e.id = r.event_id WHERE r.token = $1`, [t]);
     if (!r) return json({ error: 'not_found' }, 404);
-    return json({ rsvp: { name: r.name, status: r.status }, event: { title: r.title, location: r.location, when: longDate(r.starts_at) } });
+    return json({ rsvp: { name: r.name, status: r.status }, event: { title: r.title, location: r.location, when: longDate(r.starts_at, r.ends_at) } });
   }
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const body = await req.json();

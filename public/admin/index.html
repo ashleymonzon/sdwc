@@ -197,8 +197,9 @@ async function viewForm() {
     <form id="ef">
       <div class="fld"><label>Title</label><input name="title" placeholder="Morning Beach Run" value="${esc(e.title || '')}" required></div>
       <div class="fld"><label>Description</label><textarea name="description" rows="4" placeholder="Tell the community what to expect...">${esc(e.description || '')}</textarea></div>
-      <div class="grid2"><div class="fld"><label>Date &amp; Time <span style="color:var(--muted);font-weight:400">(Pacific)</span></label><input name="local" type="datetime-local" value="${esc(e.local || '')}" required></div>
-        <div class="fld"><label>Location</label><input name="location" placeholder="La Jolla Shores" value="${esc(e.location || '')}" required></div></div>
+      <div class="grid2"><div class="fld"><label>Date &amp; Start Time <span style="color:var(--muted);font-weight:400">(Pacific)</span></label><input name="local" type="datetime-local" value="${esc(e.local || '')}" required></div>
+        <div class="fld"><label>End Time <span style="color:var(--muted);font-weight:400">(optional)</span></label><input name="endTime" type="time" value="${esc(e.localEnd || '')}"><small>Leave blank to show only the start time.</small></div></div>
+      <div class="fld"><label>Location</label><input name="location" placeholder="La Jolla Shores" value="${esc(e.location || '')}" required></div>
       <div class="fld"><label>Event Image</label><div class="drop" id="drop">${e.image_url ? `<img src="${esc(e.image_url)}">` : '⤒<br>Click to upload an image'}</div>
         <input type="file" id="file" accept="image/*" hidden><input type="hidden" name="image_url" value="${esc(e.image_url || '')}">
         ${e.image_url ? '<small><button type="button" class="linkbtn" id="rmimg">Remove image</button></small>' : ''}</div>

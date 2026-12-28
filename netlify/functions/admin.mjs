@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs';
-import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
+import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, isoToPacificTime, todaysEvent, fmtEventDate, fmtStamp } from '../../lib/core.mjs';
 import { adminFromRequest } from '../../lib/auth.mjs';
 import { sendBatch, resendKey, alertEmails, ALERT_KEYS, EMAIL_DEFAULTS, emailTemplate, rsvpConfirmation, rsvpReminder, sendEmail } from '../../lib/email.mjs';
 import { setSetting, getSetting } from '../../lib/settings.mjs';
@@ -13,18 +13,24 @@ const actions = {
     const rows = await q(
       `SELECT e.*, (SELECT count(*)::int FROM rsvps r WHERE r.event_id = e.id AND r.status = 'going') AS going
        FROM events e ORDER BY starts_at DESC`);
-    return { events: rows.map((e) => ({ ...e, local: isoToPacificLocal(e.starts_at), when: fmtEventDate(e.starts_at) })) };
+    return { events: rows.map((e) => ({ ...e, local: isoToPacificLocal(e.starts_at), localEnd: isoToPacificTime(e.ends_at), when: fmtEventDate(e.starts_at, e.ends_at) })) };
   },
 
   async saveEvent(b) {
     if (!b.title || !b.location || !b.local) throw new Error('Title, date & time, and location are required.');
-    const vals = [b.title, nul(b.description), pacificLocalToISO(b.local), b.location, nul(b.image_url), nul(b.cost),
-      nul(b.payment_url), nul(b.email_address), nul(b.email_notes), b.status || 'published'];
+    const start = pacificLocalToISO(b.local);
+    let end = null;
+    if (b.endTime && /^\d{2}:\d{2}$/.test(b.endTime)) {
+      end = pacificLocalToISO(`${b.local.slice(0, 10)}T${b.endTime}`);
+      if (new Date(end) <= new Date(start)) end = new Date(new Date(end).getTime() + 864e5).toISOString(); // ends after midnight
+    }
+    const vals = [b.title, nul(b.description), start, b.location, nul(b.image_url), nul(b.cost),
+      nul(b.payment_url), nul(b.email_address), nul(b.email_notes), b.status || 'published', end];
     const event = b.id
       ? await one(`UPDATE events SET title=$1, description=$2, starts_at=$3, location=$4, image_url=$5, cost=$6, payment_url=$7,
-          email_address=$8, email_notes=$9, status=$10 WHERE id=$11 RETURNING *`, [...vals, b.id])
-      : await one(`INSERT INTO events (title, description, starts_at, location, image_url, cost, payment_url, email_address, email_notes, status)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, vals);
+          email_address=$8, email_notes=$9, status=$10, ends_at=$11 WHERE id=$12 RETURNING *`, [...vals, b.id])
+      : await one(`INSERT INTO events (title, description, starts_at, location, image_url, cost, payment_url, email_address, email_notes, status, ends_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, vals);
     return { event };
   },
 
@@ -45,9 +51,9 @@ const actions = {
   },
 
   async eventRsvps(b) {
-    const ev = await one(`SELECT id, title, starts_at FROM events WHERE id = $1`, [b.id]);
+    const ev = await one(`SELECT id, title, starts_at, ends_at FROM events WHERE id = $1`, [b.id]);
     const rows = await q(`SELECT id, name, email, phone, status, created_at FROM rsvps WHERE event_id = $1 ORDER BY created_at DESC`, [b.id]);
-    return { event: ev && { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at) }, rsvps: rows.map((r) => ({ ...r, when: fmtStamp(r.created_at) })) };
+    return { event: ev && { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at, ev.ends_at) }, rsvps: rows.map((r) => ({ ...r, when: fmtStamp(r.created_at) })) };
   },
 
   async deleteRsvp(b) { await q(`DELETE FROM rsvps WHERE id = $1`, [b.id]); return { ok: true }; },
@@ -72,8 +78,8 @@ const actions = {
   async deleteSubscriber(b) { await q(`DELETE FROM subscribers WHERE id = $1`, [b.id]); return { ok: true }; },
 
   async upcomingPublished() {
-    const rows = await q(`SELECT id, title, starts_at, location, cost FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at`);
-    return { events: rows.map((e) => ({ ...e, when: fmtEventDate(e.starts_at) })) };
+    const rows = await q(`SELECT id, title, starts_at, ends_at, location, cost FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at`);
+    return { events: rows.map((e) => ({ ...e, when: fmtEventDate(e.starts_at, e.ends_at) })) };
   },
 
   async sendAnnouncement(b) {
@@ -126,7 +132,7 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
     const names = Object.fromEntries(entries.map((e) => [e.id, e.name]));
     return {
       all: !ev,
-      event: ev ? { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at) } : null,
+      event: ev ? { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at, ev.ends_at) } : null,
       events: evs.map((e) => ({ id: e.id, label: `${e.title} — ${fmtEventDate(e.starts_at)}` })),
       entries,
       draws: draws.map((d) => ({ prize: d.prize, winner: names[d.scan_id] || '—', when: fmtStamp(d.created_at) })),
