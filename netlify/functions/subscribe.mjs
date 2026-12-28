@@ -1,9 +1,11 @@
 import { q, json, isEmail } from '../../lib/core.mjs';
 
-export async function addSubscriber(first_name, email, source) {
+export async function addSubscriber(name, email, source) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   await q(
-    `INSERT INTO subscribers (first_name, email, source) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING`,
-    [first_name || null, String(email).trim().toLowerCase(), source]
+    `INSERT INTO subscribers (first_name, last_name, email, source) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (email) DO UPDATE SET last_name = COALESCE(subscribers.last_name, EXCLUDED.last_name)`,
+    [parts[0] || null, parts.slice(1).join(' ') || null, String(email).trim().toLowerCase(), source]
   );
 }
 

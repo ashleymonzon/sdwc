@@ -267,9 +267,9 @@ async function viewSubs() {
   $('#main').innerHTML = `<h1>Subscribers</h1><p class="sub">${subscribers.length} people get your announcements.</p>
     <p><button class="btn ghost plain" id="scsv">⤓ Export CSV</button></p>
     <table><tr><th>Name</th><th>Email</th><th>Joined from</th><th>Date</th><th></th></tr>
-    ${subscribers.map((s) => `<tr><td>${esc(s.first_name || '')}</td><td>${esc(s.email)}</td><td>${esc(s.source || '')}</td><td>${new Date(s.created_at).toLocaleDateString()}</td>
+    ${subscribers.map((s) => `<tr><td>${esc([s.first_name, s.last_name].filter(Boolean).join(' '))}</td><td>${esc(s.email)}</td><td>${esc(s.source || '')}</td><td>${new Date(s.created_at).toLocaleDateString()}</td>
       <td><button class="x-btn" data-del="${s.id}">Remove</button></td></tr>`).join('')}</table>`;
-  $('#scsv').onclick = () => csv('subscribers.csv', [['First name', 'Email', 'Source', 'Joined'], ...subscribers.map((s) => [s.first_name, s.email, s.source, s.created_at])]);
+  $('#scsv').onclick = () => csv('subscribers.csv', [['First name', 'Last name', 'Email', 'Source', 'Joined'], ...subscribers.map((s) => [s.first_name, s.last_name, s.email, s.source, s.created_at])]);
   document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (confirm('Remove this subscriber?')) { await api('deleteSubscriber', { id: b.dataset.del }); viewSubs(); } });
 }
 

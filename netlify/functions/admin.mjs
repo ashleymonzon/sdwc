@@ -66,7 +66,7 @@ const actions = {
   },
 
   async listSubscribers() {
-    return { subscribers: await q(`SELECT id, first_name, email, source, created_at FROM subscribers ORDER BY created_at DESC`) };
+    return { subscribers: await q(`SELECT id, first_name, last_name, email, source, created_at FROM subscribers ORDER BY created_at DESC`) };
   },
 
   async deleteSubscriber(b) { await q(`DELETE FROM subscribers WHERE id = $1`, [b.id]); return { ok: true }; },
@@ -183,11 +183,13 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
     }
     for (const s of b.subscribers || []) {
       if (!s.email) continue;
+      const parts = (s.first_name || '').trim().split(/\s+/).filter(Boolean);
       const row = await one(
-        `INSERT INTO subscribers (legacy_id, first_name, email, source, created_at) VALUES ($1,$2,$3,'base44',COALESCE($4::timestamptz, now()))
-         ON CONFLICT (email) DO NOTHING RETURNING id`,
-        [s.id, (s.first_name || '').trim().split(' ')[0] || null, s.email.trim().toLowerCase(), ts(s.created_date)]);
-      if (row) n.subscribers++;
+        `INSERT INTO subscribers (legacy_id, first_name, last_name, email, source, created_at) VALUES ($1,$2,$3,$4,'base44',COALESCE($5::timestamptz, now()))
+         ON CONFLICT (email) DO UPDATE SET last_name = COALESCE(subscribers.last_name, EXCLUDED.last_name)
+         RETURNING (xmax = 0) AS inserted`,
+        [s.id, parts[0] || null, parts.slice(1).join(' ') || null, s.email.trim().toLowerCase(), ts(s.created_date)]);
+      if (row?.inserted) n.subscribers++;
     }
     for (const s of b.scans || []) {
       if (!s.id || !s.full_name) continue;

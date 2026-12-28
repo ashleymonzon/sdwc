@@ -37,7 +37,7 @@ export default async (req) => {
      RETURNING *`,
     [ev.id, name.trim(), clean, phone || null, !!wants_reminders]
   );
-  if (subscribe) await addSubscriber(name.trim().split(' ')[0], clean, 'rsvp');
+  if (subscribe) await addSubscriber(name.trim(), clean, 'rsvp');
 
   try { await sendEmail({ to: clean, ...(await rsvpConfirmation(ev, rsvp)) }); } catch (e) { console.error(e); }
   return json({ ok: true });
