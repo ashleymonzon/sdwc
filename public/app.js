@@ -12,7 +12,7 @@ const trange = (iso, endIso) => {
 const when = (e) => `📅 ${esc(day(e.starts_at))}<br>⏰ ${esc(trange(e.starts_at, e.ends_at))}`;
 $('#yr').textContent = new Date().getFullYear();
 
-let EVENTS = [], PAST = [];
+let EVENTS = [], PAST = [], REF = null;
 const shortDate = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', year: 'numeric' }).format(new Date(iso));
 
 async function loadEvents() {
@@ -49,6 +49,8 @@ async function loadEvents() {
 function openRsvp(id) {
   const e = EVENTS.find((x) => x.id === id);
   if (!e) return;
+  const ref = REF && REF.event_id === id ? REF : null;
+  let inviter = null;
   $('#rsvp-body').innerHTML = `
     <p class="eyebrow">Reserve your spot</p>
     <h2>${esc(e.title)}</h2>
@@ -58,19 +60,32 @@ function openRsvp(id) {
       <label>Your name</label><input name="name" placeholder="Full name" required autocomplete="name">
       <label>Email</label><input name="email" type="email" placeholder="you@email.com" required autocomplete="email">
       <label>Phone <small>(optional)</small></label><input name="phone" type="tel" placeholder="(555) 123-4567" autocomplete="tel">
+      ${ref ? `<p class="invited-note">💛 You were invited by <b>${esc(ref.name)}</b></p>` : `
+      <label>Who invited you?</label>
+      <div class="opts inv">${['Lindsey', 'Jen', 'Ashley', 'Other'].map((o) => `<button type="button" class="opt" data-inv="${o}">${o}</button>`).join('')}</div>
+      <input name="invited_other" placeholder="Who invited you?" style="display:none;margin-top:10px">`}
       <label class="check"><input type="checkbox" name="wants_reminders" checked> Yes, send me event updates and reminders for events I'm attending.</label>
       <label class="check"><input type="checkbox" name="subscribe"> Keep me in the loop on future events and gatherings</label>
       <button class="btn block" style="margin-top:28px">Confirm my spot</button>
       <p class="note" id="rsvp-note"></p>
     </form>`;
   $('#rsvp-bg').classList.add('open');
+  document.querySelectorAll('[data-inv]').forEach((b) => b.onclick = () => {
+    inviter = b.dataset.inv;
+    document.querySelectorAll('[data-inv]').forEach((x) => x.classList.toggle('on', x === b));
+    const o = document.querySelector('[name=invited_other]'); o.style.display = inviter === 'Other' ? '' : 'none';
+    if (inviter === 'Other') o.focus();
+  });
   $('#rsvp-form').onsubmit = async (ev) => {
     ev.preventDefault();
     const f = ev.target, btn = f.querySelector('button'), note = $('#rsvp-note');
-    btn.disabled = true; note.className = 'note'; note.textContent = '';
+    note.className = 'note'; note.textContent = '';
+    if (!ref && !inviter) { note.className = 'note err'; note.textContent = 'Please let us know who invited you.'; return; }
+    btn.disabled = true;
     const body = {
       event_id: e.id, name: f.name.value, email: f.email.value, phone: f.phone.value,
       wants_reminders: f.wants_reminders.checked, subscribe: f.subscribe.checked,
+      invited_by: inviter, invited_other: f.invited_other ? f.invited_other.value : '', ref: ref ? REF.id : null,
     };
     try {
       const r = await fetch('/api/rsvp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -99,4 +114,15 @@ $('#join').onsubmit = async (ev) => {
   } catch (err) { note.className = 'note err'; note.textContent = err.message; }
 };
 
-loadEvents();
+// Friend links: /?event=<id>&ref=<id> opens that event's RSVP form
+(async () => {
+  await loadEvents();
+  const qs = new URLSearchParams(location.search);
+  let evId = qs.get('event');
+  const refId = qs.get('ref');
+  if (refId) {
+    try { const r = await fetch('/api/rsvp?ref=' + encodeURIComponent(refId)); if (r.ok) { REF = { id: refId, ...(await r.json()) }; evId ||= REF.event_id; } } catch {}
+  }
+  if (!evId) return;
+  if (EVENTS.some((x) => x.id === evId)) { document.getElementById('events').scrollIntoView(); openRsvp(evId); }
+})();

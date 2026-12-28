@@ -1,7 +1,7 @@
 import { getStore } from '@netlify/blobs';
 import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, isoToPacificTime, todaysEvent, fmtEventDate, fmtStamp, fmtDay, timeRange } from '../../lib/core.mjs';
 import { adminFromRequest } from '../../lib/auth.mjs';
-import { sendBatch, resendKey, alertEmails, ALERT_KEYS, EMAIL_DEFAULTS, emailTemplate, rsvpConfirmation, rsvpReminder, sendEmail } from '../../lib/email.mjs';
+import { sendBatch, resendKey, alertEmails, ALERT_KEYS, EMAIL_DEFAULTS, emailTemplate, rsvpConfirmation, rsvpReminder, sendEmail, inviterText } from '../../lib/email.mjs';
 import { setSetting, getSetting } from '../../lib/settings.mjs';
 import { inviterLabel } from '../../lib/scan-email.mjs';
 import { computeResults } from '../../lib/scoring.mjs';
@@ -52,8 +52,8 @@ const actions = {
 
   async eventRsvps(b) {
     const ev = await one(`SELECT id, title, starts_at, ends_at FROM events WHERE id = $1`, [b.id]);
-    const rows = await q(`SELECT id, name, email, phone, status, created_at FROM rsvps WHERE event_id = $1 ORDER BY created_at DESC`, [b.id]);
-    return { event: ev && { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at, ev.ends_at) }, rsvps: rows.map((r) => ({ ...r, when: fmtStamp(r.created_at) })) };
+    const rows = await q(`SELECT id, name, email, phone, status, created_at, invited_by, invited_other FROM rsvps WHERE event_id = $1 ORDER BY created_at DESC`, [b.id]);
+    return { event: ev && { id: ev.id, title: ev.title, when: fmtEventDate(ev.starts_at, ev.ends_at) }, rsvps: rows.map((r) => ({ ...r, when: fmtStamp(r.created_at), inviter: r.invited_by ? inviterText(r) : '—' })) };
   },
 
   async deleteRsvp(b) { await q(`DELETE FROM rsvps WHERE id = $1`, [b.id]); return { ok: true }; },
@@ -249,7 +249,7 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
     const sample = (await one(`SELECT * FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at LIMIT 1`))
       || (await one(`SELECT * FROM events ORDER BY starts_at DESC LIMIT 1`))
       || { title: 'Coastal Coffee Crawl', starts_at: new Date().toISOString(), location: 'Sip-N-Sea, Encinitas', email_notes: '' };
-    const rsvp = { name: 'Jane Doe', token: '00000000-0000-0000-0000-000000000000' };
+    const rsvp = { id: '00000000-0000-0000-0000-000000000000', name: 'Jane Doe', token: '00000000-0000-0000-0000-000000000000' };
     const fn = b.kind === 'reminder' ? rsvpReminder : rsvpConfirmation;
     const m = await fn(sample, rsvp, b.template);
     if (b.sendTest) { await sendEmail({ to: adminEmail, subject: '[TEST] ' + m.subject, html: m.html }); return { sent: adminEmail }; }

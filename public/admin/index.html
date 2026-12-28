@@ -181,11 +181,12 @@ async function viewRsvps() {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div><h1>${esc(event?.title || 'Event')} — RSVPs</h1><p class="sub">${going.length} attendee${going.length === 1 ? '' : 's'} registered${rsvps.length > going.length ? ` · ${rsvps.length - going.length} cancelled` : ''}</p></div>
       <div style="display:flex;gap:10px"><button class="btn ghost plain" id="mailall" ${going.length ? '' : 'disabled'}>✉ Email attendees</button><button class="btn ghost plain" id="rcsv">⤓ Export CSV</button></div></div>
-    ${rsvps.length ? `<table><tr><th>Name</th><th>Email</th><th>Phone</th><th>RSVP Date</th><th></th></tr>
-      ${rsvps.map((r) => `<tr class="${r.status === 'cancelled' ? 'muted-row' : ''}"><td><b>${esc(r.name)}</b>${r.status === 'cancelled' ? ' (cancelled)' : ''}</td><td>${esc(r.email)}</td><td>${esc(r.phone || '—')}</td><td>${esc(r.when)}</td>
+    ${going.length ? `<p class="small-print" style="margin:-12px 0 14px">By inviter: ${['Lindsey', 'Jen', 'Ashley', 'Other', 'Friend'].map((k) => `${k === 'Friend' ? 'Friends of guests' : k} ${going.filter((r) => r.invited_by === k).length}`).join(' · ')}${going.some((r) => !r.invited_by) ? ` · Not asked ${going.filter((r) => !r.invited_by).length}` : ''}</p>` : ''}
+    ${rsvps.length ? `<table><tr><th>Name</th><th>Email</th><th>Phone</th><th>Invited by</th><th>RSVP Date</th><th></th></tr>
+      ${rsvps.map((r) => `<tr class="${r.status === 'cancelled' ? 'muted-row' : ''}"><td><b>${esc(r.name)}</b>${r.status === 'cancelled' ? ' (cancelled)' : ''}</td><td>${esc(r.email)}</td><td>${esc(r.phone || '—')}</td><td>${esc(r.inviter)}</td><td>${esc(r.when)}</td>
         <td><button class="ib del" title="Remove" data-dr="${r.id}">${ICON.trash}</button></td></tr>`).join('')}</table>` : '<p class="empty">No RSVPs yet.</p>'}`;
   $('#backev').onclick = () => { tab = 'events'; renderApp(); };
-  $('#rcsv').onclick = () => csv(`rsvps-${event?.title || 'event'}.csv`, [['Name', 'Email', 'Phone', 'Status', 'RSVP Date'], ...rsvps.map((r) => [r.name, r.email, r.phone || '', r.status, r.when])]);
+  $('#rcsv').onclick = () => csv(`rsvps-${event?.title || 'event'}.csv`, [['Name', 'Email', 'Phone', 'Invited by', 'Status', 'RSVP Date'], ...rsvps.map((r) => [r.name, r.email, r.phone || '', r.inviter, r.status, r.when])]);
   $('#mailall').onclick = () => { announceEventId = rsvpEventId; tab = 'announce'; renderApp(); };
   document.querySelectorAll('[data-dr]').forEach((b) => b.onclick = async () => { if (confirm('Remove this RSVP?')) { await api('deleteRsvp', { id: b.dataset.dr }); viewRsvps(); } });
 }

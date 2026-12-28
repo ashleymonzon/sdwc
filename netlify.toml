@@ -11,6 +11,11 @@
   status = 200
 
 [[redirects]]
+  from = "/r/:code"
+  to = "/?ref=:code"
+  status = 302
+
+[[redirects]]
   from = "/scan"
   to = "/scan.html"
   status = 200

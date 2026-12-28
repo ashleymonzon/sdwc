@@ -132,3 +132,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 48px 32px; }
 .past-card figcaption b { display: block; font-family: var(--serif); font-weight: 400; font-size: 17px; }
 .past-card figcaption span { color: var(--muted); font-size: 13px; }
 #past { background: var(--bg); }
+
+.uline .opts.inv { margin-top: 8px; }
+.uline .opts.inv .opt { font-size: 15px; }
+.invited-note { background: var(--sage-soft); color: var(--sage); border-radius: 12px; padding: 12px 14px; font-size: 15px; margin: 22px 0 4px; }
