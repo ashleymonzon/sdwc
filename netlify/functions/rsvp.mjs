@@ -67,8 +67,7 @@ export default async (req) => {
   if (rsvp.is_new) {
     try {
       const host = rsvp.invited_by === 'Friend' ? referrer?.invited_by : rsvp.invited_by;
-      const going = (await one(`SELECT count(*)::int AS n FROM rsvps WHERE event_id = $1 AND status = 'going'`, [ev.id])).n;
-      await sendEmail({ to: await scanAlertRecipients(host), ...rsvpAlertEmail(ev, rsvp, going, inviterText(rsvp, referrer?.name)) });
+      await sendEmail({ to: await scanAlertRecipients(host), ...rsvpAlertEmail(ev, rsvp, null, inviterText(rsvp, referrer?.name)) });
     } catch (e) { console.error(e); }
   }
   return json({ ok: true });
