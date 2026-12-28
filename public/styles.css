@@ -133,6 +133,8 @@ footer { border-top: 1px solid var(--line); padding: 48px 48px 32px; }
 .past-card figcaption span { color: var(--muted); font-size: 13px; }
 #past { background: var(--bg); }
 
-.uline .opts.inv { margin-top: 8px; }
-.uline .opts.inv .opt { font-size: 15px; }
+select.uline-select { border: 0; border-bottom: 1px solid #cfc8bb; border-radius: 0; background: transparent; padding: 12px 0; font-size: 17px; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236B6B6B' stroke-width='1.6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 4px center; }
+select.uline-select:invalid { color: #9a9a9a; }
+.uline input[name=invited_other] { margin-top: 4px; }
 .invited-note { background: var(--sage-soft); color: var(--sage); border-radius: 12px; padding: 12px 14px; font-size: 15px; margin: 22px 0 4px; }

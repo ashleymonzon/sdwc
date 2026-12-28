@@ -35,8 +35,8 @@ export default async (req) => {
   }
 
   const { event_id, name, email, phone, wants_reminders, subscribe, ref } = body;
-  let invited_by = ['Lindsey', 'Jen', 'Ashley', 'Other'].includes(body.invited_by) ? body.invited_by : null;
-  let invited_other = invited_by === 'Other' ? String(body.invited_other || '').trim().slice(0, 120) || null : null;
+  let invited_by = ['Lindsey', 'Jen', 'Ashley', 'Friend', 'Social', 'Other'].includes(body.invited_by) ? body.invited_by : null;
+  let invited_other = ['Friend', 'Other'].includes(invited_by) ? String(body.invited_other || '').trim().slice(0, 120) || null : null;
   let referrer = null;
   if (isRef(ref)) {
     referrer = await findRef(ref);

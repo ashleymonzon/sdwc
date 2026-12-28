@@ -61,26 +61,31 @@ function openRsvp(id) {
       <label>Email</label><input name="email" type="email" placeholder="you@email.com" required autocomplete="email">
       <label>Phone <small>(optional)</small></label><input name="phone" type="tel" placeholder="(555) 123-4567" autocomplete="tel">
       ${ref ? `<p class="invited-note">💛 You were invited by <b>${esc(ref.name)}</b></p>` : `
-      <label>Who invited you?</label>
-      <div class="opts inv">${['Lindsey', 'Jen', 'Ashley', 'Other'].map((o) => `<button type="button" class="opt" data-inv="${o}">${o}</button>`).join('')}</div>
-      <input name="invited_other" placeholder="Who invited you?" style="display:none;margin-top:10px">`}
+      <label>How did you hear about this event?</label>
+      <select name="heard" class="uline-select" required>
+        <option value="" disabled selected>Select one</option>
+        <option value="Lindsey">Lindsey</option><option value="Jen">Jen</option><option value="Ashley">Ashley</option>
+        <option value="Friend">A friend</option><option value="Social">Instagram / social media</option><option value="Other">Other</option>
+      </select>
+      <input name="invited_other" placeholder="" style="display:none">`}
       <label class="check"><input type="checkbox" name="wants_reminders" checked> Yes, send me event updates and reminders for events I'm attending.</label>
       <label class="check"><input type="checkbox" name="subscribe"> Keep me in the loop on future events and gatherings</label>
       <button class="btn block" style="margin-top:28px">Confirm my spot</button>
       <p class="note" id="rsvp-note"></p>
     </form>`;
   $('#rsvp-bg').classList.add('open');
-  document.querySelectorAll('[data-inv]').forEach((b) => b.onclick = () => {
-    inviter = b.dataset.inv;
-    document.querySelectorAll('[data-inv]').forEach((x) => x.classList.toggle('on', x === b));
-    const o = document.querySelector('[name=invited_other]'); o.style.display = inviter === 'Other' ? '' : 'none';
-    if (inviter === 'Other') o.focus();
-  });
+  const heard = document.querySelector('[name=heard]');
+  if (heard) heard.onchange = () => {
+    inviter = heard.value;
+    const o = document.querySelector('[name=invited_other]');
+    const extra = { Friend: "Friend's name (optional)", Other: 'Tell us more (optional)' }[inviter];
+    o.style.display = extra ? '' : 'none'; o.placeholder = extra || ''; if (extra) o.focus();
+  };
   $('#rsvp-form').onsubmit = async (ev) => {
     ev.preventDefault();
     const f = ev.target, btn = f.querySelector('button'), note = $('#rsvp-note');
     note.className = 'note'; note.textContent = '';
-    if (!ref && !inviter) { note.className = 'note err'; note.textContent = 'Please let us know who invited you.'; return; }
+    if (!ref && !inviter) { note.className = 'note err'; note.textContent = 'Please tell us how you heard about this event.'; return; }
     btn.disabled = true;
     const body = {
       event_id: e.id, name: f.name.value, email: f.email.value, phone: f.phone.value,
