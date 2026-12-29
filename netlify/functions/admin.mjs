@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs';
-import { q, one, json, esc, siteUrl, pacificLocalToISO, isoToPacificLocal, isoToPacificTime, todaysEvent, fmtEventDate, fmtStamp, fmtDay, timeRange } from '../../lib/core.mjs';
+import { q, one, json, esc, isEmail, siteUrl, pacificLocalToISO, isoToPacificLocal, isoToPacificTime, todaysEvent, fmtEventDate, fmtStamp, fmtDay, timeRange } from '../../lib/core.mjs';
 import { adminFromRequest } from '../../lib/auth.mjs';
 import { sendBatch, resendKey, alertEmails, ALERT_KEYS, EMAIL_DEFAULTS, emailTemplate, rsvpConfirmation, rsvpReminder, sendEmail, inviterText } from '../../lib/email.mjs';
 import { setSetting, getSetting } from '../../lib/settings.mjs';
@@ -93,11 +93,13 @@ const actions = {
     const includeEvents = toEvent ? !!b.includeEvents : true;
     if (!toEvent && !events.length) throw new Error('There are no upcoming published events to announce.');
     if (toEvent && !(b.intro || '').trim() && !b.preview) throw new Error('Write a message first.');
-    const people = (b.preview || b.sendTest) ? [{ first_name: 'Jane', email: adminEmail, unsub_token: '00000000-0000-0000-0000-000000000000' }] : toEvent
-      ? await q(`SELECT DISTINCT ON (r.email) split_part(r.name, ' ', 1) AS first_name, r.email, s.unsub_token
+    const testTo = String(b.testTo || '').trim().toLowerCase();
+    if (b.sendTest && testTo && !isEmail(testTo)) throw new Error(`"${testTo}" isn\u2019t a valid email.`);
+    const people = (b.preview || b.sendTest) ? [{ first_name: 'Jane', email: testTo || adminEmail, unsub_token: '00000000-0000-0000-0000-000000000000' }] : toEvent
+      ? await q(`SELECT DISTINCT ON (r.email) split_part(r.name, ' ', 1) AS first_name, r.name AS full_name, r.email, s.unsub_token
                  FROM rsvps r LEFT JOIN subscribers s ON s.email = r.email
                  WHERE r.event_id = $1 AND r.status = 'going'`, [b.eventId])
-      : await q(`SELECT first_name, email, unsub_token FROM subscribers`);
+      : await q(`SELECT first_name, trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')) AS full_name, email, unsub_token FROM subscribers ORDER BY first_name, email`);
     if (!people.length) throw new Error(toEvent ? 'No one is registered for that event yet.' : 'There are no subscribers yet.');
     const site = siteUrl();
     const list = includeEvents && events.length ? `<p style="font-size:15px;margin:22px 0 4px"><b>Coming up:</b></p>` + events.map((e) => `<div style="border-top:1px solid #E8E2D6;padding:14px 0">
@@ -120,9 +122,49 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
 </div></body></html>`,
     }));
     if (b.preview) return { subject: msgs[0].subject, html: msgs[0].html };
-    if (b.sendTest) { await sendEmail({ ...msgs[0], subject: '[TEST] ' + msgs[0].subject }); return { sent: adminEmail }; }
-    await sendBatch(msgs);
+    if (b.sendTest) { await sendEmail({ ...msgs[0], subject: '[TEST] ' + msgs[0].subject }); return { sent: people[0].email }; }
+    const ids = await sendBatch(msgs);
+    // Keep a record so opens / clicks / bounces can be tracked
+    const audience = toEvent ? `Everyone who RSVP'd to ${(events.find((e) => e.id === b.eventId) || (await one(`SELECT title FROM events WHERE id = $1`, [b.eventId])) || {}).title || 'an event'}` : 'All subscribers';
+    const ann = await one(`INSERT INTO announcements (subject, audience, html, sent_by, recipient_count) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [msgs[0].subject, audience, msgs[0].html, adminEmail, people.length]);
+    for (let i = 0; i < people.length; i++) {
+      await q(`INSERT INTO announcement_recipients (announcement_id, name, email, resend_id) VALUES ($1, $2, $3, $4)`,
+        [ann.id, (people[i].full_name || people[i].first_name || '').trim() || null, people[i].email, ids[i] || null]);
+    }
+    // Confirmation to whoever sent it: who got it + a copy of the email
+    try {
+      const rows = people.map((p) => `<tr><td style="padding:4px 12px 4px 0">${esc((p.full_name || p.first_name || '').trim() || '—')}</td><td style="padding:4px 0;color:#555">${esc(p.email)}</td></tr>`).join('');
+      await sendEmail({ to: adminEmail, subject: `Sent ✓ ${msgs[0].subject}`, html: `<!doctype html><html><body style="margin:0;background:#FAF8F4;font-family:Helvetica,Arial,sans-serif;color:#2B2B2B">
+<div style="max-width:600px;margin:0 auto;padding:28px 20px">
+<h2 style="font-family:Georgia,serif;font-weight:400;margin:0 0 8px">Your announcement went out ✓</h2>
+<p style="font-size:15px;margin:0 0 4px"><b>Subject:</b> ${esc(msgs[0].subject)}</p>
+<p style="font-size:15px;margin:0 0 16px"><b>Sent to:</b> ${esc(audience)} (${people.length})</p>
+<p style="font-size:14px;margin:0 0 18px"><a href="${site}/admin/#sent" style="color:#4A5E4A">See who opened and clicked in Admin → Sent</a></p>
+<div style="background:#fff;border:1px solid #E8E2D6;border-radius:12px;padding:14px 18px;margin-bottom:22px"><table style="font-size:14px;border-collapse:collapse">${rows}</table></div>
+<p style="font-size:13px;color:#888;margin:0 0 8px">Here's what they received (shown with the first person's name):</p>
+<div style="border:1px solid #E8E2D6;border-radius:12px;background:#fff">${msgs[0].html.replace(/^[\s\S]*?<body[^>]*>/, '').replace(/<\/body>[\s\S]*$/, '')}</div>
+</div></body></html>` });
+    } catch {}
     return { sent: people.length };
+  },
+
+  async listAnnouncements() {
+    const rows = await q(`SELECT a.id, a.subject, a.audience, a.recipient_count, a.created_at,
+        count(r.delivered_at) AS delivered, count(r.opened_at) AS opened, count(r.clicked_at) AS clicked, count(r.bounced_at) AS bounced, count(r.complained_at) AS complained
+      FROM announcements a LEFT JOIN announcement_recipients r ON r.announcement_id = a.id
+      GROUP BY a.id ORDER BY a.created_at DESC LIMIT 100`);
+    return { tracking: !!(await getSetting('resend_webhook_secret')), announcements: rows.map((a) => ({ ...a, when: fmtStamp(a.created_at) })) };
+  },
+
+  async announcementDetail(b) {
+    const a = await one(`SELECT id, subject, audience, html, recipient_count, created_at FROM announcements WHERE id = $1`, [b.id]);
+    if (!a) throw new Error('Not found');
+    const rows = await q(`SELECT name, email, delivered_at, opened_at, open_count, clicked_at, click_count, bounced_at, bounce_reason, complained_at
+      FROM announcement_recipients WHERE announcement_id = $1 ORDER BY (bounced_at IS NULL), (clicked_at IS NULL), (opened_at IS NULL), name, email`, [b.id]);
+    return { announcement: { ...a, when: fmtStamp(a.created_at) }, recipients: rows.map((r) => ({ ...r,
+      status: r.bounced_at ? 'Bounced' : r.complained_at ? 'Marked as spam' : r.clicked_at ? 'Clicked' : r.opened_at ? 'Opened' : r.delivered_at ? 'Delivered' : 'Sent',
+      opened: r.opened_at ? fmtStamp(r.opened_at) : '', clicked: r.clicked_at ? fmtStamp(r.clicked_at) : '' })) };
   },
 
   // ---- Scan entries & raffle ----
@@ -269,12 +311,16 @@ ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-
 
   // ---- Settings ----
   async getSettings() {
-    return { emailReady: !!(await resendKey()), alerts: await alertEmails(), heroImage: await getSetting('hero_image_url') };
+    return { emailReady: !!(await resendKey()), trackingReady: !!(await getSetting('resend_webhook_secret')), webhookUrl: `${siteUrl()}/api/resend-webhook`, alerts: await alertEmails(), heroImage: await getSetting('hero_image_url') };
   },
   async saveSettings(b) {
     if (typeof b.resendKey === 'string' && b.resendKey.trim()) {
       if (!b.resendKey.trim().startsWith('re_')) throw new Error('That doesn\u2019t look like a Resend key (they start with re_).');
       await setSetting('resend_api_key', b.resendKey.trim());
+    }
+    if (typeof b.webhookSecret === 'string' && b.webhookSecret.trim()) {
+      if (!b.webhookSecret.trim().startsWith('whsec_')) throw new Error('That doesn\u2019t look like a Resend signing secret (they start with whsec_).');
+      await setSetting('resend_webhook_secret', b.webhookSecret.trim());
     }
     if (b.alerts && typeof b.alerts === 'object') {
       const vals = Object.fromEntries(Object.keys(ALERT_KEYS).map((who) => [who, String(b.alerts[who] ?? '').trim().toLowerCase()]));

@@ -66,7 +66,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get: () => { try { return localStorage.getItem('sdwc_admin'); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem('sdwc_admin', v) : localStorage.removeItem('sdwc_admin'); } catch {} } };
 let token = store.get();
-let emailKind = 'confirm', tab = 'events', editing = null, scanFilter = 'All', scanEventId = null, rsvpEventId = null, announceEventId = '';
+let emailKind = 'confirm', tab = location.hash === '#sent' ? 'sent' : 'events', sentId = null, editing = null, scanFilter = 'All', scanEventId = null, rsvpEventId = null, announceEventId = '';
 
 async function auth(action, body = {}) {
   const r = await fetch('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action, ...body }) });
@@ -128,15 +128,15 @@ function renderReset(resetToken, msg = '') {
 }
 
 // ---------- App shell ----------
-const TABS = [['events', 'Events'], ['new', 'New Event'], ['subs', 'Subscribers'], ['announce', 'Send Announcement'], ['scans', 'Scan Entries'], ['emails', 'Emails'], ['settings', 'Settings']];
+const TABS = [['events', 'Events'], ['new', 'New Event'], ['subs', 'Subscribers'], ['announce', 'Send Announcement'], ['sent', 'Sent'], ['scans', 'Scan Entries'], ['emails', 'Emails'], ['settings', 'Settings']];
 function renderApp() {
   $('#root').innerHTML = `<div class="top"><div><span class="brand">SD Wellness</span><span class="badge">ADMIN</span></div>
     <div><a href="/">⌂ Site</a><button id="out">⇥ Logout</button></div></div>
     <div class="shell"><nav class="side">${TABS.map(([k, l]) => `<button data-t="${k}" class="${tab === k || (tab === 'rsvps' && k === 'events') ? 'on' : ''}">${l}</button>`).join('')}</nav>
     <main class="main" id="main"></main></div>`;
-  document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { tab = b.dataset.t; if (tab === 'new') editing = null; if (tab === 'announce') announceEventId = ''; renderApp(); });
+  document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { tab = b.dataset.t; if (tab === 'new') editing = null; if (tab === 'announce') announceEventId = ''; if (tab === 'sent') sentId = null; renderApp(); });
   $('#out').onclick = async () => { try { await auth('logout'); } catch {} token = null; store.set(null); renderLogin(); };
-  ({ events: viewEvents, new: viewForm, subs: viewSubs, announce: viewAnnounce, scans: viewScans, settings: viewSettings, rsvps: viewRsvps, emails: viewEmails })[tab]().catch((e) => { if (e.message !== 'unauthorized') $('#main').innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
+  ({ events: viewEvents, new: viewForm, subs: viewSubs, announce: viewAnnounce, sent: viewSent, scans: viewScans, settings: viewSettings, rsvps: viewRsvps, emails: viewEmails })[tab]().catch((e) => { if (e.message !== 'unauthorized') $('#main').innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
 }
 
 // ---------- Events ----------
@@ -243,6 +243,7 @@ async function viewForm() {
   }
 }
 
+function toastMsg(m, err) { document.querySelectorAll('.toast').forEach((x) => x.remove()); const x = document.createElement('div'); x.className = 'toast' + (err ? ' err' : ''); x.textContent = (err ? '' : '✓ ') + m; document.body.appendChild(x); setTimeout(() => x.remove(), 3500); }
 function shrink(file, max = 1600) {
   return new Promise((res, rej) => {
     const img = new Image();
@@ -290,13 +291,14 @@ async function viewAnnounce() {
     <label class="check" id="incwrap" style="margin:0 0 18px"><input type="checkbox" id="inc"> Include the list of upcoming events</label>
     <div id="evpreview"></div>
     <p class="note" id="anote"></p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost plain" id="atest">Send a test to me</button><button class="btn plain" id="send">➤ Send</button></div>
+    <div class="fld" style="margin-bottom:10px"><label>Send a test to</label><div style="display:flex;gap:10px;flex-wrap:wrap"><input id="atestto" type="email" placeholder="Any email (blank = you)" style="flex:1;min-width:200px"><button class="btn ghost plain" id="atest">Send test</button></div></div>
+    <button class="btn plain" id="send">➤ Send</button>
     </div><div><p class="small-print" style="margin:0 0 8px">Preview (shown as "Jane"). Subject: <b id="apsub"></b></p><iframe id="apframe" title="Email preview"></iframe></div></div>`;
   const body = () => ({ intro: $('#intro').value, subject: $('#asub').value, eventId: toEvent() || null, includeEvents: $('#inc').checked, hideImages: [...hidden] });
   let pt;
   const preview = () => { clearTimeout(pt); pt = setTimeout(async () => { try { const m = await api('sendAnnouncement', { ...body(), preview: true }); $('#apsub').textContent = m.subject; $('#apframe').srcdoc = m.html; } catch (e) { $('#apsub').textContent = ''; $('#apframe').srcdoc = `<p style="font-family:sans-serif;color:#a33;padding:20px">${esc(e.message)}</p>`; } }, 350); };
   $('#intro').oninput = preview; $('#asub').oninput = preview;
-  $('#atest').onclick = async () => { try { const r = await api('sendAnnouncement', { ...body(), sendTest: true }); toastMsg('Test sent to ' + r.sent); } catch (e) { toastMsg(e.message, true); } };
+  $('#atest').onclick = async () => { try { const r = await api('sendAnnouncement', { ...body(), sendTest: true, testTo: $('#atestto').value }); toastMsg('Test sent to ' + r.sent); } catch (e) { toastMsg(e.message, true); } };
   const upd = () => {
     const ev = aud.events.find((e) => e.id === toEvent());
     $('#asub').value = ev ? `A note about ${ev.label.split(' — ')[0]}` : 'Upcoming gatherings — San Diego Wellness Collective';
@@ -316,8 +318,7 @@ async function viewAnnounce() {
     if ($('#aimg')) $('#aimg').onchange = async () => {
       const file = $('#aimg').files[0]; if (!file || !upFor) return;
       try {
-        const base64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
-        const { url } = await api('uploadImage', { base64 });
+        const { url } = await api('uploadImage', { base64: await shrink(file, 1200) });
         await api('setEmailImage', { id: upFor, url, src: 'custom' });
         const e = events.find((x) => x.id === upFor); e.email_image_url = url; e.email_image_src = 'custom'; hidden.delete(upFor);
         upd(); preview(); toastMsg('Image added');
@@ -346,9 +347,43 @@ async function viewAnnounce() {
     $('#send').disabled = true;
     try {
       const { sent } = await api('sendAnnouncement', body());
-      $('#anote').className = 'note'; $('#anote').textContent = `Sent to ${sent} ${toEvent() ? 'attendees' : 'subscribers'}.`;
+      $('#anote').className = 'note'; $('#anote').innerHTML = `Sent to ${sent} ${toEvent() ? 'attendees' : 'subscribers'}. A copy with the list of who got it is on its way to your inbox. <a href="#" id="tosent">See opens and clicks →</a>`;
+      $('#tosent').onclick = (ev) => { ev.preventDefault(); tab = 'sent'; sentId = null; renderApp(); };
     } catch (e) { $('#anote').className = 'note err'; $('#anote').textContent = e.message; $('#send').disabled = false; }
   };
+}
+
+// ---------- Sent announcements & tracking ----------
+async function viewSent() {
+  if (sentId) return viewSentDetail();
+  $('#main').innerHTML = '<p class="empty">Loading…</p>';
+  const { announcements: list, tracking } = await api('listAnnouncements');
+  const pct = (n, of) => of ? Math.round((n / of) * 100) + '%' : '—';
+  $('#main').innerHTML = `<h1>Sent</h1><p class="sub">Every announcement you've sent, and how it did.</p>
+    ${tracking ? '' : `<div class="alert" style="margin-bottom:16px">Opens and clicks aren't being tracked yet. Turn it on in <a href="#" id="toset">Settings → Email tracking</a>.</div>`}
+    ${list.length ? `<table><tr><th>Sent</th><th>Subject</th><th>To</th><th>Opened</th><th>Clicked</th><th>Bounced</th></tr>
+      ${list.map((a) => `<tr data-a="${a.id}" style="cursor:pointer"><td>${esc(a.when)}</td><td><b>${esc(a.subject)}</b></td><td>${esc(a.audience || '')} (${a.recipient_count})</td>
+        <td>${a.opened} <span class="small-print">${pct(a.opened, a.recipient_count)}</span></td><td>${a.clicked} <span class="small-print">${pct(a.clicked, a.recipient_count)}</span></td><td>${+a.bounced ? `<b style="color:#a33">${a.bounced}</b>` : '0'}</td></tr>`).join('')}</table>`
+      : '<p class="empty">Nothing sent yet. Announcements you send will show up here.</p>'}`;
+  document.querySelectorAll('[data-a]').forEach((r) => r.onclick = () => { sentId = r.dataset.a; viewSent(); });
+  if ($('#toset')) $('#toset').onclick = (e) => { e.preventDefault(); tab = 'settings'; renderApp(); };
+}
+async function viewSentDetail() {
+  $('#main').innerHTML = '<p class="empty">Loading…</p>';
+  const { announcement: a, recipients: rs } = await api('announcementDetail', { id: sentId });
+  const n = (s) => rs.filter((r) => r.status === s).length;
+  const opened = rs.filter((r) => r.opened_at).length, clicked = rs.filter((r) => r.clicked_at).length;
+  const color = { Bounced: '#a33', 'Marked as spam': '#a33', Clicked: '#4A5E4A', Opened: '#4A5E4A' };
+  $('#main').innerHTML = `<button class="linkbtn" id="backsent">← All sent</button>
+    <h1 style="margin-top:10px">${esc(a.subject)}</h1><p class="sub">${esc(a.when)} · ${esc(a.audience || '')} · ${a.recipient_count} people</p>
+    <div class="pills" style="margin-top:0"><span class="small-print">Opened <b>${opened}</b> · Clicked <b>${clicked}</b> · Bounced <b>${n('Bounced')}</b>${n('Marked as spam') ? ` · Marked as spam <b>${n('Marked as spam')}</b>` : ''}</span></div>
+    <p class="small-print" style="margin:-6px 0 14px">Opens are a rough guide: iPhone Mail can count an email as opened even if it wasn't read. Clicks and bounces are reliable.</p>
+    <table><tr><th>Name</th><th>Email</th><th>Status</th><th>Opened</th><th>Clicked</th></tr>
+      ${rs.map((r) => `<tr><td>${esc(r.name || '—')}</td><td>${esc(r.email)}</td><td><b style="color:${color[r.status] || '#666'}">${esc(r.status)}</b>${r.bounce_reason ? `<div class="small-print">${esc(r.bounce_reason)}</div>` : ''}</td>
+        <td>${esc(r.opened)}${r.open_count > 1 ? ` <span class="small-print">(${r.open_count}×)</span>` : ''}</td><td>${esc(r.clicked)}${r.click_count > 1 ? ` <span class="small-print">(${r.click_count}×)</span>` : ''}</td></tr>`).join('')}</table>
+    <button class="btn ghost plain" id="showmail" style="margin-top:18px">View the email</button><div id="mailbox"></div>`;
+  $('#backsent').onclick = () => { sentId = null; viewSent(); };
+  $('#showmail').onclick = () => { $('#mailbox').innerHTML = '<iframe id="sentframe" title="Sent email" style="width:100%;max-width:620px;height:760px;border:1px solid var(--line);border-radius:14px;background:#fff;margin-top:12px"></iframe>'; $('#sentframe').srcdoc = a.html || ''; $('#showmail').remove(); };
 }
 
 // ---------- Scan entries & raffle ----------
@@ -416,7 +451,6 @@ async function viewEmails() {
   const fields = ['subject', 'heading', 'message', 'closing'];
   const read = () => Object.fromEntries(fields.map((f) => [f, $('#e_' + f).value]));
   const fillForm = (v) => fields.forEach((f) => { $('#e_' + f).value = v[f]; });
-  const toastMsg = (m, err) => { document.querySelectorAll('.toast').forEach((x) => x.remove()); const x = document.createElement('div'); x.className = 'toast' + (err ? ' err' : ''); x.textContent = (err ? '' : '✓ ') + m; document.body.appendChild(x); setTimeout(() => x.remove(), 3500); };
   let timer, last;
   const preview = () => { clearTimeout(timer); timer = setTimeout(async () => {
     try { const m = await api('previewEmail', { kind: emailKind, template: read() }); $('#psub').textContent = m.subject; $('#pframe').srcdoc = m.html; } catch {}
@@ -445,6 +479,15 @@ async function viewSettings() {
       <p class="small-print" style="margin:0 0 14px">${st.emailReady ? '✅ Email is set up. RSVP confirmations, reminders, and scan reports will send.' : '⚠️ Not set up yet. Paste your Resend key below so the site can send emails.'}</p>
       <div class="fld"><label>Resend key ${st.emailReady ? '<span class="small-print">(saved — paste a new one only to replace it)</span>' : ''}</label><input id="rk" type="password" placeholder="re_..." autocomplete="off"></div>
       <button class="btn plain" id="saverk">Save key</button></div>
+    <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Email tracking</h3>
+      <p class="small-print" style="margin:0 0 14px">${st.trackingReady ? '✅ Tracking is on. Opens, clicks and bounces show up under Sent.' : 'See who opened, clicked, or bounced on your announcements. One-time setup in Resend:'}</p>
+      ${st.trackingReady ? '' : `<ol class="small-print" style="margin:0 0 14px 18px;line-height:1.8">
+        <li>In Resend, go to <b>Domains</b> → sandiegowellnesscollective.com and turn on <b>Click tracking</b> and <b>Open tracking</b>.</li>
+        <li>Go to <b>Webhooks</b> → <b>Add Webhook</b>. Paste this address: <code style="user-select:all;background:#F2EEE6;padding:2px 6px;border-radius:6px">${esc(st.webhookUrl)}</code></li>
+        <li>Tick <b>email.delivered, email.opened, email.clicked, email.bounced, email.complained</b>, then save.</li>
+        <li>Open the new webhook, copy its <b>Signing secret</b> (starts with whsec_), and paste it below.</li></ol>`}
+      <div class="fld"><label>Signing secret ${st.trackingReady ? '<span class="small-print">(saved — paste a new one only to replace it)</span>' : ''}</label><input id="whs" type="password" placeholder="whsec_..." autocomplete="off"></div>
+      <button class="btn plain" id="savewhs">Save</button></div>
     <div class="card" style="max-width:none;margin-bottom:18px"><h3 style="font-size:20px;margin-bottom:6px">Scan alerts</h3>
       <p class="small-print" style="margin:0 0 14px">The master inbox gets every "New scan" email. Each host only gets the scans where someone picked them under "Who invited you?" ("Other" goes to Ashley).</p>
       <div class="grid2">
@@ -475,6 +518,7 @@ async function viewSettings() {
     catch (e) { $('#herodrop').textContent = 'Upload failed'; done(e.message, true); }
   };
   $('#saverk').onclick = async () => { try { await api('saveSettings', { resendKey: $('#rk').value }); await viewSettings(); done('Email key saved.'); } catch (e) { done(e.message, true); } };
+  $('#savewhs').onclick = async () => { try { await api('saveSettings', { webhookSecret: $('#whs').value }); await viewSettings(); done('Tracking is on.'); } catch (e) { done(e.message, true); } };
   $('#savete').onclick = async () => {
     const alerts = Object.fromEntries(['master', 'Ashley', 'Lindsey', 'Jen'].map((k) => [k, $('#al_' + k).value]));
     try { await api('saveSettings', { alerts }); done('Scan alert emails saved.'); } catch (e) { done(e.message, true); }
