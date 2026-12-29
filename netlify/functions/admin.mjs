@@ -102,7 +102,7 @@ const actions = {
     const site = siteUrl();
     const list = includeEvents && events.length ? `<p style="font-size:15px;margin:22px 0 4px"><b>Coming up:</b></p>` + events.map((e) => `<div style="border-top:1px solid #E8E2D6;padding:14px 0">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr>
-${e.email_image_url ? `<td valign="top" style="padding:2px 16px 0 0;width:150px"><a href="${site}/?event=${e.id}"><img src="${esc(/^https?:/.test(e.email_image_url) ? e.email_image_url : site + e.email_image_url)}" alt="${esc(e.title)}" width="150" style="display:block;width:150px;height:auto;border-radius:10px;border:0"></a></td>` : ''}
+${e.email_image_url && !(b.hideImages || []).includes(e.id) ? `<td valign="top" style="padding:2px 16px 0 0;width:150px"><a href="${site}/?event=${e.id}"><img src="${esc(/^https?:/.test(e.email_image_url) ? e.email_image_url : site + e.email_image_url)}" alt="${esc(e.title)}" width="150" style="display:block;width:150px;height:auto;border-radius:10px;border:0"></a></td>` : ''}
 <td valign="top"><div style="font-family:Georgia,serif;font-size:19px">${esc(e.title)}</div>
 <div style="font-size:14px;color:#555;margin-top:4px;line-height:1.5">📅 ${esc(e.day)}<br>⏰ ${esc(e.time)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div>
 <p style="margin:12px 0 0"><a href="${site}/?event=${e.id}" style="display:inline-block;background:#4A5E4A;color:#fff;text-decoration:none;padding:10px 20px;border-radius:999px;font-size:14px;font-weight:600">Save my spot →</a></p></td></tr></table></div>`).join('') +

@@ -277,7 +277,8 @@ async function viewSubs() {
 
 // ---------- Announcement ----------
 async function viewAnnounce() {
-  const [{ events }, aud] = await Promise.all([api('upcomingPublished'), api('audiences')]);
+  let [{ events }, aud] = await Promise.all([api('upcomingPublished'), api('audiences')]);
+  const hidden = new Set();
   const toEvent = () => $('#aud').value;
   $('#main').innerHTML = `<h1>Send Announcement</h1><p class="sub">Email your subscribers, or everyone who RSVP'd to a specific event.</p>
     <div class="email-grid"><div>
@@ -291,7 +292,7 @@ async function viewAnnounce() {
     <p class="note" id="anote"></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost plain" id="atest">Send a test to me</button><button class="btn plain" id="send">➤ Send</button></div>
     </div><div><p class="small-print" style="margin:0 0 8px">Preview (shown as "Jane"). Subject: <b id="apsub"></b></p><iframe id="apframe" title="Email preview"></iframe></div></div>`;
-  const body = () => ({ intro: $('#intro').value, subject: $('#asub').value, eventId: toEvent() || null, includeEvents: $('#inc').checked });
+  const body = () => ({ intro: $('#intro').value, subject: $('#asub').value, eventId: toEvent() || null, includeEvents: $('#inc').checked, hideImages: [...hidden] });
   let pt;
   const preview = () => { clearTimeout(pt); pt = setTimeout(async () => { try { const m = await api('sendAnnouncement', { ...body(), preview: true }); $('#apsub').textContent = m.subject; $('#apframe').srcdoc = m.html; } catch (e) { $('#apsub').textContent = ''; $('#apframe').srcdoc = `<p style="font-family:sans-serif;color:#a33;padding:20px">${esc(e.message)}</p>`; } }, 350); };
   $('#intro').oninput = preview; $('#asub').oninput = preview;
@@ -302,8 +303,30 @@ async function viewAnnounce() {
     $('#intro').placeholder = ev ? 'e.g. Quick update: we\'re meeting at the north entrance. Parking is free on Ash St.' : "Here's what's coming up this month…";
     $('#incwrap').style.display = ev ? 'flex' : 'none';
     const showList = !ev || $('#inc').checked;
-    $('#evpreview').innerHTML = showList ? `<h3 style="font-size:18px;margin:6px 0 10px">Upcoming events in this email</h3>` + (events.length ? events.map((e) => `<div class="ev-row" style="cursor:default"><div><div class="t">${esc(e.title)}</div><div class="m">${esc(e.when)} · ${esc(e.location)}</div></div></div>`).join('')
+    $('#evpreview').innerHTML = showList ? `<h3 style="font-size:18px;margin:6px 0 10px">Upcoming events in this email</h3>` + (events.length ? events.map((e) => `<div class="ev-row" style="cursor:default;align-items:flex-start">${e.email_image_url ? `<img src="${esc(e.email_image_url)}" style="${hidden.has(e.id) ? 'opacity:.35' : ''}">` : '<div class="ph"></div>'}<div style="flex:1"><div class="t">${esc(e.title)}</div><div class="m">${esc(e.when)} · ${esc(e.location)}</div>
+        <div class="m" style="margin-top:8px;display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+          ${e.email_image_url ? `<label class="check" style="margin:0"><input type="checkbox" data-img="${e.id}" ${hidden.has(e.id) ? '' : 'checked'}> Include image</label>` : ''}
+          <button type="button" class="linkbtn" data-up="${e.id}">${e.email_image_src === 'custom' ? 'Change image' : e.email_image_url ? 'Use a different image' : 'Add an image'}</button>
+          ${e.email_image_src === 'custom' && e.image_url ? `<button type="button" class="linkbtn" data-reset="${e.id}">Use event photo</button>` : ''}
+        </div></div></div>`).join('') + '<input type="file" id="aimg" accept="image/*" hidden>'
       : '<div class="drop" style="cursor:default;margin-bottom:16px">No upcoming published events found.</div>') : '';
+    document.querySelectorAll('[data-img]').forEach((c) => c.onchange = () => { c.checked ? hidden.delete(c.dataset.img) : hidden.add(c.dataset.img); upd(); preview(); });
+    let upFor = null;
+    document.querySelectorAll('[data-up]').forEach((x) => x.onclick = () => { upFor = x.dataset.up; $('#aimg').click(); });
+    if ($('#aimg')) $('#aimg').onchange = async () => {
+      const file = $('#aimg').files[0]; if (!file || !upFor) return;
+      try {
+        const base64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
+        const { url } = await api('uploadImage', { base64 });
+        await api('setEmailImage', { id: upFor, url, src: 'custom' });
+        const e = events.find((x) => x.id === upFor); e.email_image_url = url; e.email_image_src = 'custom'; hidden.delete(upFor);
+        upd(); preview(); toastMsg('Image added');
+      } catch (err) { toastMsg(err.message, true); }
+    };
+    document.querySelectorAll('[data-reset]').forEach((x) => x.onclick = async () => {
+      const e = events.find((y) => y.id === x.dataset.reset);
+      try { const { url } = await api('uploadImage', { base64: await landscape(e.image_url) }); await api('setEmailImage', { id: e.id, url, src: e.image_url }); e.email_image_url = url; e.email_image_src = e.image_url; upd(); preview(); } catch (err) { toastMsg(err.message, true); }
+    });
     $('#send').textContent = `➤ Send to ${ev ? ev.going + ' attendee' + (ev.going === 1 ? '' : 's') : aud.subscribers + ' subscriber' + (aud.subscribers === 1 ? '' : 's')}`;
   };
   // Landscape (4:3, same as the website cards) copy of each event photo for emails
@@ -313,7 +336,7 @@ async function viewAnnounce() {
     c.getContext('2d').drawImage(im, (W - w) / 2, (H - h) / 2, w, h); res(c.toDataURL('image/jpeg', 0.85).split(',')[1]); }; im.onerror = rej; im.src = src; });
   for (const e of events) {
     if (!e.image_url || e.email_image_src === 'custom' || e.email_image_src === e.image_url) continue;
-    try { const { url } = await api('uploadImage', { base64: await landscape(e.image_url) }); await api('setEmailImage', { id: e.id, url, src: e.image_url }); } catch {}
+    try { const { url } = await api('uploadImage', { base64: await landscape(e.image_url) }); await api('setEmailImage', { id: e.id, url, src: e.image_url }); e.email_image_url = url; e.email_image_src = e.image_url; } catch {}
   }
   $('#aud').onchange = () => { announceEventId = toEvent(); upd(); preview(); };
   $('#inc').onchange = () => { upd(); preview(); };
