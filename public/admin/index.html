@@ -306,6 +306,15 @@ async function viewAnnounce() {
       : '<div class="drop" style="cursor:default;margin-bottom:16px">No upcoming published events found.</div>') : '';
     $('#send').textContent = `➤ Send to ${ev ? ev.going + ' attendee' + (ev.going === 1 ? '' : 's') : aud.subscribers + ' subscriber' + (aud.subscribers === 1 ? '' : 's')}`;
   };
+  // Landscape (4:3, same as the website cards) copy of each event photo for emails
+  const landscape = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => {
+    const W = 1200, H = 900, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const s = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s;
+    c.getContext('2d').drawImage(im, (W - w) / 2, (H - h) / 2, w, h); res(c.toDataURL('image/jpeg', 0.85).split(',')[1]); }; im.onerror = rej; im.src = src; });
+  for (const e of events) {
+    if (!e.image_url || e.email_image_src === 'custom' || e.email_image_src === e.image_url) continue;
+    try { const { url } = await api('uploadImage', { base64: await landscape(e.image_url) }); await api('setEmailImage', { id: e.id, url, src: e.image_url }); } catch {}
+  }
   $('#aud').onchange = () => { announceEventId = toEvent(); upd(); preview(); };
   $('#inc').onchange = () => { upd(); preview(); };
   upd(); preview();

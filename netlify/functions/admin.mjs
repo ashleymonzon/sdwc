@@ -44,6 +44,11 @@ const actions = {
     return { url: `/api/image?k=${key}` };
   },
 
+  async setEmailImage(b) {
+    await q(`UPDATE events SET email_image_url = $2, email_image_src = $3 WHERE id = $1`, [b.id, b.url || null, b.src || null]);
+    return { ok: true };
+  },
+
   async uploadHero(b) {
     const { url } = await actions.uploadImage(b);
     await setSetting('hero_image_url', url);
@@ -78,7 +83,7 @@ const actions = {
   async deleteSubscriber(b) { await q(`DELETE FROM subscribers WHERE id = $1`, [b.id]); return { ok: true }; },
 
   async upcomingPublished() {
-    const rows = await q(`SELECT id, title, starts_at, ends_at, location, cost, image_url FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at`);
+    const rows = await q(`SELECT id, title, starts_at, ends_at, location, cost, image_url, email_image_url, email_image_src FROM events WHERE status = 'published' AND starts_at >= now() ORDER BY starts_at`);
     return { events: rows.map((e) => ({ ...e, when: fmtEventDate(e.starts_at, e.ends_at), day: fmtDay(e.starts_at), time: timeRange(e.starts_at, e.ends_at) })) };
   },
 
@@ -96,10 +101,11 @@ const actions = {
     if (!people.length) throw new Error(toEvent ? 'No one is registered for that event yet.' : 'There are no subscribers yet.');
     const site = siteUrl();
     const list = includeEvents && events.length ? `<p style="font-size:15px;margin:22px 0 4px"><b>Coming up:</b></p>` + events.map((e) => `<div style="border-top:1px solid #E8E2D6;padding:14px 0">
-${e.image_url ? `<a href="${site}/#events"><img src="${esc(/^https?:/.test(e.image_url) ? e.image_url : site + e.image_url)}" alt="${esc(e.title)}" width="512" style="display:block;width:100%;max-width:512px;height:auto;border-radius:12px;margin:4px 0 12px;border:0"></a>` : ''}
+${e.email_image_url ? `<a href="${site}/?event=${e.id}"><img src="${esc(/^https?:/.test(e.email_image_url) ? e.email_image_url : site + e.email_image_url)}" alt="${esc(e.title)}" width="320" style="display:block;width:320px;max-width:100%;height:auto;border-radius:12px;margin:4px 0 12px;border:0"></a>` : ''}
 <div style="font-family:Georgia,serif;font-size:19px">${esc(e.title)}</div>
-<div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.day)}<br>⏰ ${esc(e.time)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div></div>`).join('') +
-      `<p style="margin:24px 0"><a href="${site}/#events" style="display:inline-block;background:#4A5E4A;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-size:14px;font-weight:600">RSVP on our site</a></p>` : '';
+<div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.day)}<br>⏰ ${esc(e.time)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div>
+<p style="margin:14px 0 4px"><a href="${site}/?event=${e.id}" style="display:inline-block;background:#4A5E4A;color:#fff;text-decoration:none;padding:11px 22px;border-radius:999px;font-size:14px;font-weight:600">Save my spot →</a></p></div>`).join('') +
+      '' : '';
     const intro = esc(b.intro || '').replace(/\n/g, '<br>');
     const msgs = people.map((s) => ({
       to: s.email,
