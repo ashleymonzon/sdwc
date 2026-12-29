@@ -280,6 +280,7 @@ async function viewAnnounce() {
   const [{ events }, aud] = await Promise.all([api('upcomingPublished'), api('audiences')]);
   const toEvent = () => $('#aud').value;
   $('#main').innerHTML = `<h1>Send Announcement</h1><p class="sub">Email your subscribers, or everyone who RSVP'd to a specific event.</p>
+    <div class="email-grid"><div>
     <div class="fld"><label>Send to</label><select id="aud">
       <option value="">All subscribers (${aud.subscribers})</option>
       <optgroup label="Everyone who RSVP'd to…">${aud.events.map((e) => `<option value="${e.id}" ${e.id === announceEventId ? 'selected' : ''}>${esc(e.label)} (${e.going})</option>`).join('')}</optgroup></select></div>
@@ -288,7 +289,13 @@ async function viewAnnounce() {
     <label class="check" id="incwrap" style="margin:0 0 18px"><input type="checkbox" id="inc"> Include the list of upcoming events</label>
     <div id="evpreview"></div>
     <p class="note" id="anote"></p>
-    <button class="btn plain" id="send">➤ Send</button>`;
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost plain" id="atest">Send a test to me</button><button class="btn plain" id="send">➤ Send</button></div>
+    </div><div><p class="small-print" style="margin:0 0 8px">Preview (shown as "Jane"). Subject: <b id="apsub"></b></p><iframe id="apframe" title="Email preview"></iframe></div></div>`;
+  const body = () => ({ intro: $('#intro').value, subject: $('#asub').value, eventId: toEvent() || null, includeEvents: $('#inc').checked });
+  let pt;
+  const preview = () => { clearTimeout(pt); pt = setTimeout(async () => { try { const m = await api('sendAnnouncement', { ...body(), preview: true }); $('#apsub').textContent = m.subject; $('#apframe').srcdoc = m.html; } catch (e) { $('#apsub').textContent = ''; $('#apframe').srcdoc = `<p style="font-family:sans-serif;color:#a33;padding:20px">${esc(e.message)}</p>`; } }, 350); };
+  $('#intro').oninput = preview; $('#asub').oninput = preview;
+  $('#atest').onclick = async () => { try { const r = await api('sendAnnouncement', { ...body(), sendTest: true }); toastMsg('Test sent to ' + r.sent); } catch (e) { toastMsg(e.message, true); } };
   const upd = () => {
     const ev = aud.events.find((e) => e.id === toEvent());
     $('#asub').value = ev ? `A note about ${ev.label.split(' — ')[0]}` : 'Upcoming gatherings — San Diego Wellness Collective';
@@ -299,14 +306,14 @@ async function viewAnnounce() {
       : '<div class="drop" style="cursor:default;margin-bottom:16px">No upcoming published events found.</div>') : '';
     $('#send').textContent = `➤ Send to ${ev ? ev.going + ' attendee' + (ev.going === 1 ? '' : 's') : aud.subscribers + ' subscriber' + (aud.subscribers === 1 ? '' : 's')}`;
   };
-  $('#aud').onchange = () => { announceEventId = toEvent(); upd(); };
-  $('#inc').onchange = upd;
-  upd();
+  $('#aud').onchange = () => { announceEventId = toEvent(); upd(); preview(); };
+  $('#inc').onchange = () => { upd(); preview(); };
+  upd(); preview();
   $('#send').onclick = async () => {
     if (!confirm($('#send').textContent.replace('➤ ', '') + ' now?')) return;
     $('#send').disabled = true;
     try {
-      const { sent } = await api('sendAnnouncement', { intro: $('#intro').value, subject: $('#asub').value, eventId: toEvent() || null, includeEvents: $('#inc').checked });
+      const { sent } = await api('sendAnnouncement', body());
       $('#anote').className = 'note'; $('#anote').textContent = `Sent to ${sent} ${toEvent() ? 'attendees' : 'subscribers'}.`;
     } catch (e) { $('#anote').className = 'note err'; $('#anote').textContent = e.message; $('#send').disabled = false; }
   };

@@ -82,13 +82,13 @@ const actions = {
     return { events: rows.map((e) => ({ ...e, when: fmtEventDate(e.starts_at, e.ends_at), day: fmtDay(e.starts_at), time: timeRange(e.starts_at, e.ends_at) })) };
   },
 
-  async sendAnnouncement(b) {
+  async sendAnnouncement(b, adminEmail) {
     const toEvent = !!b.eventId;
     const { events } = await actions.upcomingPublished();
     const includeEvents = toEvent ? !!b.includeEvents : true;
     if (!toEvent && !events.length) throw new Error('There are no upcoming published events to announce.');
-    if (toEvent && !(b.intro || '').trim()) throw new Error('Write a message first.');
-    const people = toEvent
+    if (toEvent && !(b.intro || '').trim() && !b.preview) throw new Error('Write a message first.');
+    const people = (b.preview || b.sendTest) ? [{ first_name: 'Jane', email: adminEmail, unsub_token: '00000000-0000-0000-0000-000000000000' }] : toEvent
       ? await q(`SELECT DISTINCT ON (r.email) split_part(r.name, ' ', 1) AS first_name, r.email, s.unsub_token
                  FROM rsvps r LEFT JOIN subscribers s ON s.email = r.email
                  WHERE r.event_id = $1 AND r.status = 'going'`, [b.eventId])
@@ -100,7 +100,7 @@ const actions = {
 <div style="font-size:14px;color:#555;margin-top:4px">📅 ${esc(e.day)}<br>⏰ ${esc(e.time)}<br>📍 ${esc(e.location)}${e.cost ? `<br>💳 ${esc(e.cost)}` : ''}</div></div>`).join('') +
       `<p style="margin:24px 0"><a href="${site}/#events" style="display:inline-block;background:#4A5E4A;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-size:14px;font-weight:600">RSVP on our site</a></p>` : '';
     const intro = esc(b.intro || '').replace(/\n/g, '<br>');
-    await sendBatch(people.map((s) => ({
+    const msgs = people.map((s) => ({
       to: s.email,
       subject: b.subject || 'Upcoming gatherings — San Diego Wellness Collective',
       html: `<!doctype html><html><body style="margin:0;background:#fff;font-family:Helvetica,Arial,sans-serif;color:#2B2B2B">
@@ -110,7 +110,10 @@ const actions = {
 <p style="font-size:15px;margin-top:22px">See you soon!<br>San Diego Wellness Collective</p>
 ${s.unsub_token ? `<p style="font-size:12px;color:#888;text-align:center;margin-top:32px"><a href="${site}/api/subscribe?unsub=${s.unsub_token}" style="color:#888">Unsubscribe</a></p>` : ''}
 </div></body></html>`,
-    })));
+    }));
+    if (b.preview) return { subject: msgs[0].subject, html: msgs[0].html };
+    if (b.sendTest) { await sendEmail({ ...msgs[0], subject: '[TEST] ' + msgs[0].subject }); return { sent: adminEmail }; }
+    await sendBatch(msgs);
     return { sent: people.length };
   },
 
